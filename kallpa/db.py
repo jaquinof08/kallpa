@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     create_engine,
     event,
+    inspect,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -78,16 +79,27 @@ class Case(Base):
     checkin: Mapped[str] = mapped_column(String(20), default="pendiente")  # respuesta del alumno
     decidido_por: Mapped[str | None] = mapped_column(String(40), nullable=True)
     nota: Mapped[str | None] = mapped_column(Text, nullable=True)
+    explicacion: Mapped[str | None] = mapped_column(String(300), nullable=True)  # por qué ese apoyo (o ninguno)
     actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class WellbeingReferral(Base):
+    """Pedido para que una persona contacte al alumno. Solo se crea si el alumno acepta, salvo en crisis."""
     __tablename__ = "derivaciones_bienestar"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     estudiante_id: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    nivel: Mapped[str] = mapped_column(String(20))
+    nivel: Mapped[str] = mapped_column(String(20))  # crisis | solicitada | retencion
+    motivo: Mapped[str | None] = mapped_column(String(120), nullable=True)
     estado: Mapped[str] = mapped_column(String(20), default="abierta")
+    atendido_por: Mapped[str | None] = mapped_column(String(40), nullable=True)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Meta(Base):
+    """Datos internos (por ejemplo, la versión de los datos demo cargados)."""
+    __tablename__ = "meta"
+    clave: Mapped[str] = mapped_column(String(40), primary_key=True)
+    valor: Mapped[str] = mapped_column(String(200))
 
 
 class TutorEvent(Base):
@@ -139,8 +151,32 @@ def init(url: str | None = None):
             cur.execute("PRAGMA foreign_keys=ON")
             cur.close()
     Base.metadata.create_all(_engine)
+    _add_missing_columns(_engine)
     _Session = sessionmaker(_engine, expire_on_commit=False)
     return _engine
+
+
+def _add_missing_columns(engine) -> None:
+    """Migración mínima: si una tabla ya existía (por ejemplo en Neon) y le faltan columnas nuevas,
+    las agrega como opcionales. Nunca borra ni modifica columnas existentes."""
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            existing = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in existing:
+                    continue
+                coltype = col.type.compile(dialect=engine.dialect)
+                # Nombres fijos definidos en este archivo (no vienen del usuario).
+                conn.exec_driver_sql(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {coltype}')  # nosec B608
+
+
+def get_meta(key: str) -> str | None:
+    with session() as s:
+        row = s.get(Meta, key)
+        return row.valor if row else None
 
 
 def ensure_init():

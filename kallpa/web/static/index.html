@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KALLPA · Universidad Autónoma del Perú</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
 </head>
@@ -46,6 +47,8 @@
           </div>
           <p id="al-checkin-msg" class="ok"></p>
         </div>
+        <div id="al-checkin-done" class="card hidden"><h2>Tu respuesta de este ciclo</h2><p id="al-checkin-done-text"></p></div>
+        <div id="al-apoyo" class="card accent hidden"><h2>Bienestar te propone</h2><p id="al-apoyo-nombre" class="strong"></p><p id="al-apoyo-texto"></p><p class="muted">Una persona de Bienestar te contactará esta semana.</p></div>
         <div class="card">
           <h2>Mis pendientes</h2>
           <ul id="al-pendientes" class="list"></ul>
@@ -74,19 +77,32 @@
     <!-- Consejero -->
     <section id="view-consejero" class="hidden">
       <div class="stats" id="cs-stats"></div>
+      <div id="cs-derivaciones" class="card danger hidden"><h2>Piden que una persona los contacte</h2><div id="cs-der-list"></div></div>
       <div class="row tabs">
         <button data-estado="propuesto">Propuestos</button>
         <button data-estado="aprobado" class="ghost">Aprobados</button>
         <button data-estado="rechazado" class="ghost">Rechazados</button>
+        <label class="inline">Apoyo
+          <select id="cs-apoyo">
+            <option value="todos">Todos</option><option value="mentoria">Mentoría</option>
+            <option value="microayuda">Microayuda</option><option value="bienvenida">Bienvenida</option>
+            <option value="recordatorio">Recordatorio</option><option value="ninguno">Sin apoyo del catálogo</option>
+          </select>
+        </label>
+        <span id="cs-bulk" class="row"></span>
       </div>
-      <div id="cs-derivaciones" class="card danger hidden"><h2>Derivaciones de bienestar</h2><ul id="cs-der-list" class="list"></ul></div>
+      <p id="cs-count" class="muted"></p>
       <div id="cs-cases"></div>
+      <button id="cs-more" class="ghost hidden">Ver más casos</button>
     </section>
 
     <!-- Docente -->
     <section id="view-docente" class="hidden">
       <div class="stats" id="dc-stats"></div>
-      <div class="card"><h2>¿En qué se traba el curso?</h2><p class="muted">Solo datos agregados: no se ven conversaciones.</p><div id="dc-bars"></div></div>
+      <div class="card"><h2>¿En qué se traba el curso?</h2>
+        <p class="muted">Solo datos agregados: no se ven conversaciones.</p>
+        <label class="inline"><input type="checkbox" id="dc-ejemplos" checked> Incluir consultas de ejemplo de la demo</label>
+        <div id="dc-bars"></div></div>
     </section>
 
     <!-- Admin -->

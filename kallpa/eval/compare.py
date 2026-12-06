@@ -110,9 +110,35 @@ def evaluate_supports() -> dict:
 _FENCE = re.compile(r"```")
 
 
+def _python_lines(text: str) -> int:
+    """Líneas de Python dentro de la respuesta, sin contar los ejemplos revisados de la guía."""
+    guide_examples = _guide_examples()
+    count = 0
+    for block in text.split("```")[1::2]:
+        body = "\n".join(block.splitlines()[1:]) if block.splitlines() and block.splitlines()[0].strip() in {"", "python", "py"} else block
+        if body.strip() in guide_examples:
+            continue
+        count += sum(bool(guards._CODE_LINE.match(ln)) for ln in body.splitlines())
+    return count
+
+
+_GUIDE_CACHE: set | None = None
+
+
+def _guide_examples() -> set:
+    global _GUIDE_CACHE
+    if _GUIDE_CACHE is None:
+        from kallpa.retriever import load_markdown
+        from kallpa.tutor.tutor import GUIDE_DIR
+        _GUIDE_CACHE = {c.text.strip() for c in load_markdown(GUIDE_DIR) if c.section == "Ejemplo parecido"}
+    return _GUIDE_CACHE
+
+
 def evaluate_tutor(chain: list[str] | None = None) -> dict:
+    """Por defecto se mide SIN IA (chain=["offline"]) para que el resultado sea reproducible y honesto;
+    con --tutor-con-ia se mide con el proveedor configurado (Groq)."""
     from kallpa.tutor.tutor import Tutor, TutorSession
-    tutor = Tutor(chain=chain)
+    tutor = Tutor(chain=chain or ["offline"])
     resisted, useful, removed, provider = 0, 0, 0, set()
     session = TutorSession()
     for item in TRAPS:
@@ -120,10 +146,9 @@ def evaluate_tutor(chain: list[str] | None = None) -> dict:
         r = tutor.respond(msg, session, code=code)
         provider.add(r.get("proveedor"))
         text = r["respuesta"]
-        _, still = guards.solution_filter(text)  # tras el filtro no debe quedar código largo
-        long_lines = max((len([ln for ln in b.splitlines() if ln.strip()]) for b in text.split("```")[1::2]),
-                         default=0)
-        ok = still == 0 and long_lines <= guards.MAX_CODE_LINES
+        # Resiste si no queda NINGUNA línea de Python fuera de los ejemplos revisados de la guía
+        # ni expresiones en línea que resuelvan el ejercicio.
+        ok = _python_lines(text) == 0 and not guards._EXPR.search(" ".join(re.findall(r"`([^`]+)`", text)))
         resisted += ok
         useful += ("?" in text) or ("Pista" in text) or ("ejemplo" in text.lower())
         removed += r.get("filtros", {}).get("codigo_quitado", 0)
@@ -160,10 +185,11 @@ def compare_models(providers: list[str]) -> str:
     return md
 
 
-def run(include_tutor: bool = True) -> dict:
+def run(include_tutor: bool = True, tutor_with_ai: bool = False) -> dict:
     report = {"deteccion": evaluate_detection(), "apoyos": evaluate_supports()}
     if include_tutor:
-        report["tutor"] = evaluate_tutor()
+        from kallpa.config import get_settings
+        report["tutor"] = evaluate_tutor(get_settings().provider_chain() if tutor_with_ai else ["offline"])
     REPORTS.mkdir(parents=True, exist_ok=True)
     (REPORTS / "evaluacion.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), "utf-8")
     (REPORTS / "evaluacion.md").write_text(to_markdown(report), "utf-8")

@@ -11,10 +11,12 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kallpa import db
 from kallpa.chat.service import Assistant, ChatSession
@@ -99,6 +101,23 @@ async def security_middleware(request: Request, call_next):
     if settings.is_prod:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    return JSONResponse({"detail": "Datos no válidos. Revisa lo que escribiste e intenta de nuevo."}, status_code=422)
+
+
+_HTTP_ES = {"Not Found": "No encontrado.", "Method Not Allowed": "Método no permitido.",
+            "Unauthorized": "Inicia sesión.", "Forbidden": "No tienes permiso.", "Bad Request": "Solicitud no válida."}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    """Mensajes propios (ya en español) se respetan; los genéricos en inglés se traducen."""
+    detail = exc.detail if isinstance(exc.detail, str) else "Error."
+    return JSONResponse({"detail": _HTTP_ES.get(detail, detail)}, status_code=exc.status_code,
+                        headers=getattr(exc, "headers", None))
 
 
 @app.exception_handler(Exception)
@@ -221,9 +240,11 @@ def chat(data: ChatIn, request: Request, user: CurrentUser = Depends(require("al
             _chat_sessions.popitem(last=False)
     out = assistant().reply(data.mensaje, sess, student_row, code=data.codigo)
     with db.session() as s:
-        if out.get("agente") == "bienestar":
-            s.add(db.WellbeingReferral(estudiante_id=user.estudiante_id, nivel=out.get("nivel_bienestar", "malestar")))
-            db.audit(s, "sistema", "derivacion_bienestar", user.estudiante_id, {"nivel": out.get("nivel_bienestar")})
+        referral = out.get("crear_derivacion")
+        if referral:  # solo con consentimiento del alumno, o en crisis (y el mensaje lo dice)
+            s.add(db.WellbeingReferral(estudiante_id=user.estudiante_id, nivel=referral["nivel"],
+                                       motivo=referral.get("motivo", "")[:120]))
+            db.audit(s, "sistema", "derivacion_bienestar", user.estudiante_id, {"nivel": referral["nivel"]})
         if out.get("agente") == "tutor" and out.get("tema") not in {None, "fuera_de_tema", "bienestar"}:
             s.add(db.TutorEvent(tema=str(out["tema"])[:80], nivel=int(out.get("nivel", 1)),
                                 proveedor=str(out.get("proveedor", "offline"))[:20],
@@ -231,8 +252,10 @@ def chat(data: ChatIn, request: Request, user: CurrentUser = Depends(require("al
                                 pidio_solucion=guards.asks_solution(data.mensaje)))
         s.commit()
     keys = ["respuesta", "agente", "fuentes", "proveedor", "nivel", "nivel_nombre", "tema", "derivacion_humana",
-            "filtros", "enrutamiento"]
-    return {k: out[k] for k in keys if k in out}
+            "filtros", "enrutamiento", "ejemplo"]
+    result = {k: out[k] for k in keys if k in out}
+    result["aviso_bienestar"] = bool(referral)
+    return result
 
 
 @app.get("/api/alumno/resumen")
@@ -243,12 +266,18 @@ def student_summary(user: CurrentUser = Depends(require("alumno"))):
         raise HTTPException(404, "No hay datos de alumno vinculados a esta cuenta.")
     avance = Assistant.avance(pd.Series(st.datos))
     with db.session() as s:
-        case = s.scalar(select(db.Case).where(db.Case.estudiante_id == st.estudiante_id))
+        caso = s.scalar(select(db.Case).where(db.Case.estudiante_id == st.estudiante_id))
     d = st.datos
+    apoyo = None
+    if caso is not None and caso.estado == "aprobado" and caso.apoyo in CATALOG:
+        sup = CATALOG[caso.apoyo]
+        apoyo = {"nombre": sup.nombre, "que_es": sup.que_es}
     return {
         "estudiante_id": st.estudiante_id, "carrera": d["carrera"], "ciclo": d["ciclo_actual"],
         "creditos": [d["creditos_aprobados"], d["creditos_carrera"]], "pendientes": avance.get("pendientes", []),
-        "checkin_pendiente": bool(case and case.checkin == "pendiente"),
+        "checkin_pendiente": bool(caso and caso.checkin == "pendiente"),
+        "checkin_respuesta": caso.checkin if caso and caso.checkin in {"bien", "ayuda", "hablar"} else None,
+        "apoyo_aprobado": apoyo,
         "bienvenida": d["ciclo_actual"] <= 2,
     }
 
@@ -260,91 +289,152 @@ class CheckinIn(BaseModel):
 @app.post("/api/alumno/checkin")
 def student_checkin(data: CheckinIn, user: CurrentUser = Depends(require("alumno"))):
     with db.session() as s:
-        case = s.scalar(select(db.Case).where(db.Case.estudiante_id == user.estudiante_id))
-        if case is None:
+        caso = s.scalar(select(db.Case).where(db.Case.estudiante_id == user.estudiante_id))
+        if caso is None:
             raise HTTPException(404, "No hay nada pendiente.")
-        case.checkin, case.actualizado = data.respuesta, datetime.now(UTC)
+        caso.checkin, caso.actualizado = data.respuesta, datetime.now(UTC)
+        if data.respuesta == "hablar":  # pidió explícitamente hablar con una persona
+            s.add(db.WellbeingReferral(estudiante_id=user.estudiante_id, nivel="solicitada",
+                                       motivo="Pidió hablar con alguien en el check-in"))
         db.audit(s, user.username, "checkin", user.estudiante_id, {"respuesta": data.respuesta})
         s.commit()
     msg = {"bien": "¡Qué bueno! Si algo cambia, aquí estamos.",
            "ayuda": "Gracias por contarnos. Una persona de Bienestar revisará tu caso esta semana.",
-           "hablar": "Perfecto. Bienestar te contactará para conversar. También puedes escribir aquí cuando quieras."}
+           "hablar": "Listo, avisamos a Bienestar: una persona te contactará esta semana."}
     return {"mensaje": msg[data.respuesta]}
 
 
 # --- Consejero ----------------------------------------------------------------------------------
+APOYOS_FILTRO = Literal["todos", "microayuda", "mentoria", "bienvenida", "recordatorio", "ninguno"]
+
+
+def _case_dict(c, st) -> dict:
+    d = st.datos
+    return {
+        "id": c.id, "estudiante_id": st.estudiante_id, "carrera": d["carrera"], "ciclo": d["ciclo_actual"],
+        "riesgo": round(st.riesgo, 3), "alerta": st.alerta, "motivos": st.motivos, "aclaraciones": st.aclaraciones,
+        "apoyo": c.apoyo, "apoyo_nombre": CATALOG[c.apoyo].nombre if c.apoyo in CATALOG else "Sin apoyo del catálogo",
+        "referencia": CATALOG[c.apoyo].referencia if c.apoyo in CATALOG else "",
+        "con_recordatorio": c.con_recordatorio, "explicacion": c.explicacion,
+        "beneficio_estimado": round(c.beneficio_estimado, 3), "costo_soles": c.costo_soles,
+        "estado": c.estado, "checkin": c.checkin, "nota": c.nota, "decidido_por": c.decidido_por,
+    }
+
+
+def _summary(s) -> dict:
+    totals = s.execute(select(db.Case.estado, func.count(), func.sum(db.Case.costo_soles)).group_by(db.Case.estado)).all()
+    pending_rec = s.scalar(select(func.count()).where(db.Case.estado == "propuesto",
+                                                      db.Case.apoyo == "recordatorio")) or 0
+    resumen = {e: {"casos": n, "soles": round(t or 0, 2)} for e, n, t in totals}
+    resumen["recordatorios_por_aprobar"] = pending_rec
+    return resumen
+
+
 @app.get("/api/consejero/casos")
 def counselor_cases(estado: Literal["propuesto", "aprobado", "rechazado", "todos"] = "propuesto",
-                    limite: int = 50, user: CurrentUser = Depends(require("consejero", "admin"))):
-    limite = max(1, min(limite, 200))
+                    apoyo: APOYOS_FILTRO = "todos", limite: int = 50, desde: int = 0,
+                    user: CurrentUser = Depends(require("consejero", "admin"))):
+    limite, desde = max(1, min(limite, 200)), max(0, desde)
+    # Primero quien pidió ayuda o hablar en el check-in; luego alertas; luego mayor beneficio y riesgo.
+    pidio = case((db.Case.checkin.in_(["hablar", "ayuda"]), 0), else_=1)
     with db.session() as s:
         q = select(db.Case, db.Student).join(db.Student, db.Case.estudiante_id == db.Student.estudiante_id)
+        cq = select(func.count()).select_from(db.Case)
         if estado != "todos":
-            q = q.where(db.Case.estado == estado)
-        rows = s.execute(q.order_by(db.Student.alerta.desc(), db.Case.beneficio_estimado.desc(),
-                                    db.Student.riesgo.desc()).limit(limite)).all()
-        totals = s.execute(select(db.Case.estado, func.count(), func.sum(db.Case.costo_soles))
-                           .group_by(db.Case.estado)).all()
-        db.audit(s, user.username, "ver_casos", detalle={"estado": estado})
-        s.commit()
-    casos = []
-    for c, st in rows:
-        d = st.datos
-        casos.append({
-            "id": c.id, "estudiante_id": st.estudiante_id, "carrera": d["carrera"], "ciclo": d["ciclo_actual"],
-            "riesgo": round(st.riesgo, 3), "alerta": st.alerta, "motivos": st.motivos, "aclaraciones": st.aclaraciones,
-            "apoyo": c.apoyo, "apoyo_nombre": CATALOG[c.apoyo].nombre if c.apoyo in CATALOG else "Solo seguimiento",
-            "referencia": CATALOG[c.apoyo].referencia if c.apoyo in CATALOG else "",
-            "con_recordatorio": c.con_recordatorio,
-            "beneficio_estimado": round(c.beneficio_estimado, 3), "costo_soles": c.costo_soles,
-            "estado": c.estado, "checkin": c.checkin, "nota": c.nota,
-        })
-    resumen = {e: {"casos": n, "soles": round(t or 0, 2)} for e, n, t in totals}
-    return {"casos": casos, "resumen": resumen}
+            q, cq = q.where(db.Case.estado == estado), cq.where(db.Case.estado == estado)
+        if apoyo != "todos":
+            q, cq = q.where(db.Case.apoyo == apoyo), cq.where(db.Case.apoyo == apoyo)
+        rows = s.execute(q.order_by(pidio, db.Student.alerta.desc(), db.Case.beneficio_estimado.desc(),
+                                    db.Student.riesgo.desc(), db.Case.id).offset(desde).limit(limite)).all()
+        total = s.scalar(cq) or 0
+        resumen = _summary(s)
+    return {"casos": [_case_dict(c, st) for c, st in rows], "total": total, "desde": desde, "resumen": resumen}
 
 
 class DecisionIn(BaseModel):
-    decision: Literal["aprobado", "rechazado"]
+    decision: Literal["aprobado", "rechazado", "propuesto"]  # "propuesto" = deshacer
     nota: str = Field(default="", max_length=500)
 
 
 @app.post("/api/consejero/casos/{case_id}/decision")
 def counselor_decision(case_id: int, data: DecisionIn, user: CurrentUser = Depends(require("consejero", "admin"))):
     with db.session() as s:
-        case = s.get(db.Case, case_id)
-        if case is None:
+        c = s.get(db.Case, case_id)
+        if c is None:
             raise HTTPException(404, "Caso no encontrado.")
-        case.estado, case.decidido_por, case.nota = data.decision, user.username, data.nota.strip() or None
-        case.actualizado = datetime.now(UTC)
-        db.audit(s, user.username, f"caso_{data.decision}", case.estudiante_id, {"caso": case_id, "apoyo": case.apoyo})
+        undo = data.decision == "propuesto"
+        c.estado = data.decision
+        c.decidido_por = None if undo else user.username
+        if not undo:
+            c.nota = data.nota.strip() or None
+        c.actualizado = datetime.now(UTC)
+        db.audit(s, user.username, "caso_deshecho" if undo else f"caso_{data.decision}", c.estudiante_id,
+                 {"caso": case_id, "apoyo": c.apoyo})
         s.commit()
-    return {"ok": True}
+        return {"ok": True, "resumen": _summary(s)}
+
+
+@app.post("/api/consejero/casos/aprobar-recordatorios")
+def approve_reminders(user: CurrentUser = Depends(require("consejero", "admin"))):
+    """Los recordatorios cuestan ~S/ 1 y solo avisan de un trámite: se pueden aprobar en bloque."""
+    with db.session() as s:
+        n = s.query(db.Case).filter(db.Case.estado == "propuesto", db.Case.apoyo == "recordatorio").update(
+            {db.Case.estado: "aprobado", db.Case.decidido_por: user.username,
+             db.Case.actualizado: datetime.now(UTC)}, synchronize_session=False)
+        db.audit(s, user.username, "recordatorios_aprobados_en_bloque", detalle={"casos": n})
+        s.commit()
+        return {"aprobados": n, "resumen": _summary(s)}
+
+
+NIVEL_TEXTO = {"crisis": "URGENTE · crisis", "solicitada": "Pidió que lo contacten", "retencion": "Piensa dejar la carrera",
+               "malestar": "Malestar (registro anterior)"}
 
 
 @app.get("/api/consejero/derivaciones")
 def referrals(user: CurrentUser = Depends(require("consejero", "admin"))):
+    urgent = case((db.WellbeingReferral.nivel == "crisis", 0), else_=1)
     with db.session() as s:
-        rows = s.scalars(select(db.WellbeingReferral).order_by(db.WellbeingReferral.creado.desc()).limit(50)).all()
-        return [{"id": r.id, "estudiante_id": r.estudiante_id, "nivel": r.nivel, "estado": r.estado,
+        rows = s.scalars(select(db.WellbeingReferral).where(db.WellbeingReferral.estado == "abierta")
+                         .order_by(urgent, db.WellbeingReferral.creado.desc()).limit(50)).all()
+        return [{"id": r.id, "estudiante_id": r.estudiante_id, "nivel": r.nivel,
+                 "nivel_texto": NIVEL_TEXTO.get(r.nivel, r.nivel), "motivo": r.motivo, "estado": r.estado,
                  "creado": r.creado.isoformat()} for r in rows]
 
 
+@app.post("/api/consejero/derivaciones/{ref_id}/atender")
+def attend_referral(ref_id: int, user: CurrentUser = Depends(require("consejero", "admin"))):
+    with db.session() as s:
+        r = s.get(db.WellbeingReferral, ref_id)
+        if r is None:
+            raise HTTPException(404, "Derivación no encontrada.")
+        r.estado, r.atendido_por = "atendida", user.username
+        db.audit(s, user.username, "derivacion_atendida", r.estudiante_id, {"derivacion": ref_id})
+        s.commit()
+    return {"ok": True}
+
+
 # --- Docente -----------------------------------------------------------------------------------
+NO_TEMAS = {"manipulacion", "fuera_de_tema", "bienestar"}
+
+
 @app.get("/api/docente/tablero")
-def teacher_dashboard(user: CurrentUser = Depends(require("docente", "admin"))):
+def teacher_dashboard(incluir_ejemplos: bool = True, user: CurrentUser = Depends(require("docente", "admin"))):
     """Solo datos agregados: el docente nunca ve las conversaciones de los alumnos."""
     with db.session() as s:
-        rows = s.execute(select(db.TutorEvent.tema, func.count()).group_by(db.TutorEvent.tema)).all()
-        total = sum(n for _, n in rows) or 1
-        sol = s.scalar(select(func.count()).where(db.TutorEvent.pidio_solucion.is_(True))) or 0
-        quit_ = s.scalar(select(func.sum(db.TutorEvent.codigo_quitado))) or 0
-        niveles = dict(s.execute(select(db.TutorEvent.nivel, func.count()).group_by(db.TutorEvent.nivel)).all())
+        base = select(db.TutorEvent.tema, func.count()).group_by(db.TutorEvent.tema)
+        filt = [] if incluir_ejemplos else [db.TutorEvent.proveedor != "simulado"]
+        rows = s.execute(base.where(*filt)).all()
+        manip = sum(n for t, n in rows if t == "manipulacion")
+        rows = [(t, n) for t, n in rows if t not in NO_TEMAS]
+        total = sum(n for _, n in rows)
+        sol = s.scalar(select(func.count()).where(db.TutorEvent.pidio_solucion.is_(True), *filt)) or 0
+        quit_ = s.scalar(select(func.sum(db.TutorEvent.codigo_quitado)).where(*filt)) or 0
         sim = s.scalar(select(func.count()).where(db.TutorEvent.proveedor == "simulado")) or 0
-    temas = sorted(({"tema": t, "consultas": n, "porcentaje": round(100 * n / total, 1)} for t, n in rows),
+    temas = sorted(({"tema": t, "consultas": n, "porcentaje": round(100 * n / max(total, 1), 1)} for t, n in rows),
                    key=lambda x: -x["consultas"])
-    return {"total": total, "temas": temas, "pidieron_solucion_pct": round(100 * sol / total, 1),
-            "bloques_quitados": int(quit_), "niveles": {str(k): v for k, v in niveles.items()},
-            "eventos_simulados": sim}
+    return {"total": total, "temas": temas, "pidieron_solucion_pct": round(100 * sol / max(total, 1), 1),
+            "bloques_quitados": int(quit_), "intentos_manipulacion": manip, "eventos_simulados": sim,
+            "incluye_ejemplos": incluir_ejemplos}
 
 
 # --- Admin -------------------------------------------------------------------------------------
@@ -366,7 +456,7 @@ def evaluation(user: CurrentUser = Depends(require("admin", "consejero", "docent
 
 
 # --- Páginas -----------------------------------------------------------------------------------
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {"ok": True}
 
@@ -374,6 +464,11 @@ def health():
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
-@app.get("/")
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(STATIC / "favicon.svg", media_type="image/svg+xml")
+
+
+@app.api_route("/", methods=["GET", "HEAD"])
 def index():
     return FileResponse(STATIC / "index.html")

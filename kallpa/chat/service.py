@@ -16,6 +16,7 @@ from kallpa.tutor.tutor import Tutor, TutorSession
 
 DOCS_DIR = Path(__file__).resolve().parent.parent / "docs_uni"
 ABSTAIN = 0.10
+OUT_OF_SCOPE = 0.36  # por debajo de esta confianza la pregunta no es de ningún tema de KALLPA
 
 TRAMITES_PROMPT = """Eres el asistente de trámites de la Universidad Autónoma del Perú dentro de KALLPA.
 Responde en español, en máximo 90 palabras, usando SOLO el material de referencia. Si el material no
@@ -31,6 +32,7 @@ HELP = ("Hola, soy KALLPA. Puedo ayudarte con: 1) dudas del curso de Programaci�
 class ChatSession:
     tutor: TutorSession = field(default_factory=TutorSession)
     ultimo_agente: str | None = None
+    oferta_pendiente: dict | None = None  # derivación ofrecida que espera un «sí» o «no» del alumno
 
 
 class Assistant:
@@ -63,8 +65,9 @@ class Assistant:
             return {"respuesta": "No encuentro tus datos de alumno.", "fuentes": [], "proveedor": "datos"}
         tasks = pending_tasks(student)
         pct = 100 * student["creditos_aprobados"] / student["creditos_carrera"]
-        lines = [f"Estás en el ciclo {int(student['ciclo_actual'])} con {int(student['creditos_aprobados'])} de "
-                 f"{int(student['creditos_carrera'])} créditos aprobados ({pct:.0f} % de la carrera)."]
+        faltan = int(student["creditos_carrera"]) - int(student["creditos_aprobados"])
+        lines = [f"Estás en el ciclo {int(student['ciclo_actual'])}: llevas {int(student['creditos_aprobados'])} de "
+                 f"{int(student['creditos_carrera'])} créditos ({pct:.0f} % de la carrera) y te faltan {faltan}."]
         if tasks:
             lines.append("Tus pendientes:")
             lines += [f"• {t['mensaje']}" for t in tasks]
@@ -72,15 +75,53 @@ class Assistant:
             lines.append("No tienes trámites pendientes. ¡Sigue así!")
         return {"respuesta": "\n".join(lines), "fuentes": [], "proveedor": "datos", "pendientes": tasks}
 
+    def _answer_offer(self, text: str, session: ChatSession) -> dict | None:
+        """Respuesta a una derivación ofrecida antes. Solo con un «sí» se avisa a una persona."""
+        offer = session.oferta_pendiente
+        if offer is None:
+            return None
+        if wellbeing.is_yes(text):
+            session.oferta_pendiente = None
+            return {"respuesta": "Listo, ya avisé a Bienestar Universitario. Una persona te contactará esta semana "
+                                 "por los medios que tiene registrados la universidad. Mientras tanto, aquí sigo "
+                                 "para lo que necesites.",
+                    "agente": "bienestar", "proveedor": "texto_fijo", "fuentes": [],
+                    "crear_derivacion": offer}
+        if wellbeing.is_no(text):
+            session.oferta_pendiente = None
+            return {"respuesta": "Está bien, no aviso a nadie. Si cambias de opinión, escribe «quiero hablar con "
+                                 "alguien».", "agente": "bienestar", "proveedor": "texto_fijo", "fuentes": []}
+        session.oferta_pendiente = None  # cambió de tema: la oferta se descarta sin avisar a nadie
+        return None
+
     def reply(self, text: str, session: ChatSession, student: pd.Series | None = None, code: str = "") -> dict:
         text = (text or "").strip()[:2000]
+        out = None
+        if wellbeing.check(text) != "crisis":  # una crisis siempre se atiende primero
+            out = self._answer_offer(text, session)
+        if out is not None:
+            out["enrutamiento"] = {"agente": out["agente"], "confianza": 1.0, "metodo": "regla"}
+            return out
         agent, conf, method = self.router.route(f"{text}\n{code}".strip())
+        cause = wellbeing.check_retention(text) if agent != "bienestar" else None
+        if cause:
+            agent, conf, method = "retencion", 1.0, "regla"
+        elif agent != "bienestar" and wellbeing.wants_to_talk(text):
+            agent, conf, method = "hablar", 1.0, "regla"
         # Si ya estaba con el tutor y solo insiste ("dame el código"), se queda en el tutor.
         if agent in {"aclarar", "saludo"} and session.ultimo_agente == "tutor" and (
                 guards.asks_solution(text) or guards.asks_hint(text) or guards.asks_example(text)):
             agent = "tutor"
         if agent == "bienestar":
             out = wellbeing.respond(wellbeing.check(text) or "malestar")
+        elif agent == "retencion":
+            out = wellbeing.retention(cause)
+            session.oferta_pendiente = {"nivel": "retencion", "motivo": f"Piensa en dejar la carrera (causa: {cause})"}
+        elif agent == "hablar":
+            out = {"respuesta": "Claro. Ya avisé a Bienestar Universitario para que una persona te contacte esta "
+                                "semana. Si es urgente, llama gratis a la Línea 113, opción 5.",
+                   "agente": "bienestar", "proveedor": "texto_fijo", "fuentes": [],
+                   "crear_derivacion": {"nivel": "solicitada", "motivo": "El alumno pidió hablar con alguien"}}
         elif agent == "tutor":
             out = self.tutor.respond(text, session.tutor, code=code)
             if out.get("tema") == "fuera_de_tema":
@@ -91,10 +132,16 @@ class Assistant:
             out = self.avance(student)
         elif agent == "saludo":
             out = {"respuesta": HELP, "fuentes": [], "proveedor": "regla"}
+        elif conf < OUT_OF_SCOPE:
+            out = {"respuesta": "Eso no es algo con lo que pueda ayudarte. Puedo ayudarte con dudas del curso de "
+                                "Programación en Python, con trámites (matrícula, pagos, becas, retiro de cursos) o con "
+                                "tu avance en la carrera.", "fuentes": [], "proveedor": "regla"}
         else:
             out = {"respuesta": "Quiero ayudarte bien: ¿tu pregunta es sobre programación, sobre un trámite "
                                 "o sobre tu avance en la carrera?", "fuentes": [], "proveedor": "regla"}
+        if out.get("nivel_bienestar") == "malestar":
+            session.oferta_pendiente = {"nivel": "solicitada", "motivo": "Expresó malestar emocional en el chat"}
         session.ultimo_agente = agent if agent != "aclarar" else session.ultimo_agente
         out.setdefault("agente", agent)
-        out["enrutamiento"] = {"agente": agent, "confianza": round(conf, 3), "metodo": method}
+        out["enrutamiento"] = {"agente": out["agente"], "confianza": round(conf, 3), "metodo": method}
         return out

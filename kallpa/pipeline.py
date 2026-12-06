@@ -73,13 +73,22 @@ def _clean(v):
 DEMO_USERS = [("consejero1", "consejero"), ("docente1", "docente"), ("admin1", "admin")]
 
 
+DATA_VERSION = "2"  # súbelo cuando cambie la forma de calcular riesgos o propuestas: se recargan los datos demo
+
+
 def seed_database(force: bool = False) -> dict:
-    """Carga alumnos y casos si la base está vacía. Crea usuarios demo solo si hay contraseña segura."""
+    """Carga alumnos y casos. Si la base tiene datos de una versión anterior, los reemplaza
+    (conserva usuarios, derivaciones y auditoría). Crea usuarios demo solo si hay contraseña segura."""
     db.ensure_init()
     with db.session() as s:
         n = s.scalar(select(func.count()).select_from(db.Student))
-        if n and not force:
+        version = s.get(db.Meta, "data_version")
+        if n and not force and version is not None and version.valor == DATA_VERSION:
             return {"estudiantes": n, "sembrado": False}
+        if n:  # datos de una versión anterior: se reemplazan las propuestas y los eventos de ejemplo
+            s.query(db.Case).delete()
+            s.query(db.TutorEvent).filter(db.TutorEvent.proveedor == "simulado").delete()
+            s.flush()
         scored = score_active()
         for _, r in scored.iterrows():
             s.merge(db.Student(
@@ -92,12 +101,13 @@ def seed_database(force: bool = False) -> dict:
         for _, r in scored.iterrows():
             if r["apoyo_recomendado"] != "ninguno" or r["alerta"]:
                 s.add(db.Case(estudiante_id=r["estudiante_id"], apoyo=r["apoyo_recomendado"],
-                              con_recordatorio=bool(r["con_recordatorio"]),
+                              con_recordatorio=bool(r["con_recordatorio"]), explicacion=str(r["explicacion"]),
                               beneficio_estimado=float(r["beneficio_estimado"]), costo_soles=float(r["costo_soles"]),
                               checkin="pendiente" if r["alerta"] else "no_aplica"))
         _seed_demo_tutor_events(s)
         _seed_users(s, scored)
-        db.audit(s, "sistema", "sembrar_datos", detalle={"estudiantes": len(scored)})
+        s.merge(db.Meta(clave="data_version", valor=DATA_VERSION))
+        db.audit(s, "sistema", "sembrar_datos", detalle={"estudiantes": len(scored), "version": DATA_VERSION})
         s.commit()
         return {"estudiantes": len(scored), "sembrado": True, "gasto_propuesto": scored.attrs.get("gasto_total")}
 

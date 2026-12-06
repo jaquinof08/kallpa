@@ -104,8 +104,26 @@ def allocate(df: pd.DataFrame, uplift: pd.DataFrame, budget: Budget | None = Non
     out["beneficio_estimado"] = np.round(gains, 4)
     out["costo_soles"] = [round((plan[i][2] if i in plan else 0.0) + (CATALOG["recordatorio"].costo_soles if r else 0.0), 2)
                           for i, r in zip(df.index, rec, strict=True)]
+    out["explicacion"] = [_explain(main[k], bool(rec[k]), i in mentor_ban, main_budget.cupos_mentoria)
+                          for k, i in enumerate(df.index)]
     out.attrs["gasto_total"] = round(spent + rec_cost, 2)
     return out
+
+
+def _explain(main: str, rec: bool, waitlisted: bool, cupos: int) -> str:
+    """Por qué se propone (o no) un apoyo, en lenguaje simple para el consejero."""
+    if main != "ninguno":
+        base = "Es el apoyo con mayor beneficio estimado por cada sol invertido para este alumno."
+        if waitlisted:
+            base = (f"Se beneficiaría más de mentoría, pero los {cupos} cupos están ocupados: se propone este "
+                    "apoyo y queda en lista de espera de mentoría.")
+        return base + (" Además recibe un recordatorio de su trámite pendiente." if rec else "")
+    if waitlisted:
+        return (f"Lista de espera de mentoría: los {cupos} cupos están ocupados."
+                + (" Mientras tanto, recibe un recordatorio de su trámite pendiente." if rec else ""))
+    if rec:
+        return "Solo un recordatorio de su trámite pendiente: ningún otro apoyo muestra un beneficio claro."
+    return "Ningún apoyo del catálogo muestra un beneficio claro para este caso: conviene una conversación personal."
 
 
 def allocate_by_risk(df: pd.DataFrame, risk: np.ndarray, budget: Budget | None = None) -> pd.Series:

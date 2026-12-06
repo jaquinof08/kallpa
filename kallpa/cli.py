@@ -15,6 +15,7 @@ def main() -> None:
     sub.add_parser("train", help="Generar datos simulados y entrenar los modelos")
     ev = sub.add_parser("evaluate", help="Comparar con EduAgent y evaluar el tutor")
     ev.add_argument("--sin-tutor", action="store_true")
+    ev.add_argument("--tutor-con-ia", action="store_true", help="Medir el tutor con Groq/Ollama (usa tu clave)")
     sd = sub.add_parser("seed", help="Cargar alumnos y casos en la base de datos")
     sd.add_argument("--force", action="store_true")
     sv = sub.add_parser("serve", help="Levantar la página en tu PC")
@@ -33,7 +34,7 @@ def main() -> None:
         print(json.dumps(pipeline.train(), indent=2))
     elif args.cmd == "evaluate":
         from kallpa.eval import compare
-        report = compare.run(include_tutor=not args.sin_tutor)
+        report = compare.run(include_tutor=not args.sin_tutor, tutor_with_ai=args.tutor_con_ia)
         print(compare.to_markdown(report))
     elif args.cmd == "seed":
         from kallpa import pipeline

@@ -132,6 +132,53 @@ def solution_filter(text: str, max_lines: int = MAX_CODE_LINES) -> tuple[str, in
     return "\n".join(out), removed
 
 
+_INLINE = re.compile(r"`([^`\n]{10,})`")
+_EXPR = re.compile(r"\w+\(.*\)\s*[-+*/%]|[-+*/%]\s*\w+\(|=\s*\w+\(")
+_MODEL_NOTE = "\n_(Quité código que escribió la IA: el tutor no entrega soluciones.)_\n"
+
+
+def strip_model_code(text: str) -> tuple[str, int]:
+    """Para texto generado por el modelo: quita TODO bloque de código (de cualquier largo), las rachas de
+    líneas de código y las expresiones en línea que resolverían el ejercicio (p. ej. `sum(x) / len(x)`)."""
+    removed = 0
+
+    def _fence(m: re.Match) -> str:
+        nonlocal removed
+        removed += 1
+        return _MODEL_NOTE
+
+    text = _FENCE.sub(_fence, text)
+    text = re.sub(r"```.*", "", text, flags=re.S)  # cerca sin cerrar
+
+    def _inline(m: re.Match) -> str:
+        nonlocal removed
+        if _EXPR.search(m.group(1)):
+            removed += 1
+            return "(expresión omitida)"
+        return m.group(0)
+
+    text = _INLINE.sub(_inline, text)
+    text, n = solution_filter(text, max_lines=1)
+    text = re.sub(r"(\n_\(Quité[^\n]*\)_\n)(\s*\n_\(Quité[^\n]*\)_\n)+", r"\1", text)  # una sola nota
+    return text.strip(), removed + n
+
+
+_WORD = re.compile(r"[a-z]{4,}")
+
+
+def content_words(text: str) -> set[str]:
+    return set(_WORD.findall(strip_generic(text)))
+
+
+def is_new_exercise(words: set[str], previous: frozenset) -> bool:
+    """Ejercicio nuevo si comparte menos de la mitad de sus palabras con el anterior."""
+    if not words:
+        return False
+    if not previous:
+        return True
+    return len(words & previous) / len(words | previous) < 0.5
+
+
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 _DNI = re.compile(r"\b\d{8}\b")
 _PHONE = re.compile(r"\b9\d{8}\b")
