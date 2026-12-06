@@ -75,7 +75,7 @@ DEMO_USERS = [("consejero1", "consejero"), ("docente1", "docente"), ("admin1", "
 
 def seed_database(force: bool = False) -> dict:
     """Carga alumnos y casos si la base está vacía. Crea usuarios demo solo si hay contraseña segura."""
-    db.init()
+    db.ensure_init()
     with db.session() as s:
         n = s.scalar(select(func.count()).select_from(db.Student))
         if n and not force:
@@ -88,6 +88,8 @@ def seed_database(force: bool = False) -> dict:
                 riesgo=float(r["riesgo"]), alerta=bool(r["alerta"]),
                 motivos=list(r["motivos"]), aclaraciones=list(r["aclaraciones"]),
             ))
+        s.flush()  # primero los alumnos: los casos apuntan a ellos (Postgres lo exige)
+        for _, r in scored.iterrows():
             if r["apoyo_recomendado"] != "ninguno" or r["alerta"]:
                 s.add(db.Case(estudiante_id=r["estudiante_id"], apoyo=r["apoyo_recomendado"],
                               con_recordatorio=bool(r["con_recordatorio"]),

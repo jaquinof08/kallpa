@@ -123,7 +123,7 @@ def current_user(request: Request) -> CurrentUser:
     th = token_hash(token)
     with db.session() as s:
         sess = s.get(db.AuthSession, th)
-        if sess is None or sess.expires_at.replace(tzinfo=UTC) < datetime.now(UTC):
+        if sess is None or db.as_utc(sess.expires_at) < datetime.now(UTC):
             raise HTTPException(401, "Tu sesión expiró. Inicia sesión de nuevo.")
         u = s.get(db.User, sess.user_id)
         if u is None:
@@ -155,7 +155,7 @@ def login(data: LoginIn, request: Request, response: Response):
         if u is None:
             dummy_verify(data.password)
             raise HTTPException(401, "Usuario o contraseña incorrectos.")
-        if u.locked_until and u.locked_until.replace(tzinfo=UTC) > now:
+        if u.locked_until and db.as_utc(u.locked_until) > now:
             raise HTTPException(423, "Cuenta bloqueada temporalmente por intentos fallidos.")
         if not verify_password(data.password, u.password_hash):
             u.failed_logins += 1

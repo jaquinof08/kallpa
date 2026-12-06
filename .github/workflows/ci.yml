@@ -33,7 +33,7 @@ jobs:
           python-version-file: .python-version
 
       - name: Instalar dependencias (solo versiones con huella SHA-256 verificada)
-        run: python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.lock
+        run: "python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.lock"
 
       - name: Buscar archivos .pth sospechosos (técnica usada en ataques a PyPI en 2026)
         run: |
@@ -49,6 +49,17 @@ jobs:
 
       - name: Estilo y errores (ruff)
         run: ruff check kallpa tests
+
+      - name: Encender Postgres del servidor (sin descargar imágenes externas)
+        run: |
+          if sudo systemctl start postgresql.service; then
+            sudo -u postgres psql -q -c "CREATE USER kallpa WITH PASSWORD 'kallpa_ci' CREATEDB;"
+            sudo -u postgres createdb -O kallpa kallpa_test
+            sudo -u postgres psql -q -c "ALTER DATABASE kallpa_test SET timezone TO 'America/Lima';"
+            echo "KALLPA_TEST_PG_URL=postgresql://kallpa:kallpa_ci@localhost:5432/kallpa_test" >> "$GITHUB_ENV"
+          else
+            echo "Postgres no disponible en este servidor: esas pruebas se omiten."
+          fi
 
       - name: Entrenar modelos
         run: python -m kallpa.cli train

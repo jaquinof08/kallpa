@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     create_engine,
+    event,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -25,6 +26,11 @@ from kallpa.config import get_settings
 
 def now() -> datetime:
     return datetime.now(UTC)
+
+
+def as_utc(dt: datetime) -> datetime:
+    """SQLite devuelve fechas sin zona; Postgres las devuelve en la zona del servidor. Todo a UTC."""
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
 class Base(DeclarativeBase):
@@ -125,9 +131,21 @@ def init(url: str | None = None):
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
     _engine = create_engine(url, **kwargs)
+    if url.startswith("sqlite"):
+        # SQLite no revisa las llaves foráneas por defecto; Postgres (Neon) sí. Así ambos se comportan igual.
+        @event.listens_for(_engine, "connect")
+        def _fk_on(dbapi_conn, _record):
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA foreign_keys=ON")
+            cur.close()
     Base.metadata.create_all(_engine)
     _Session = sessionmaker(_engine, expire_on_commit=False)
     return _engine
+
+
+def ensure_init():
+    """Conecta solo si aún no hay conexión (no reemplaza la que ya abrió la aplicación)."""
+    return _engine if _engine is not None else init()
 
 
 def session() -> Session:

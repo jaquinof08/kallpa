@@ -95,3 +95,12 @@ def test_bloqueo_por_intentos_fallidos(client):
         client.post("/api/login", json={"username": "alumno3", "password": "mala-clave"}, headers=H)
     r = client.post("/api/login", json={"username": "alumno3", "password": PWD}, headers=H)
     assert r.status_code in (423, 429)
+
+
+def test_fechas_a_utc():
+    from datetime import UTC, datetime, timedelta, timezone
+
+    from kallpa.db import as_utc
+    lima = timezone(timedelta(hours=-5))
+    assert as_utc(datetime(2026, 12, 5, 23, 0, tzinfo=lima)) == datetime(2026, 12, 6, 4, 0, tzinfo=UTC)
+    assert as_utc(datetime(2026, 12, 6, 4, 0)) == datetime(2026, 12, 6, 4, 0, tzinfo=UTC)
