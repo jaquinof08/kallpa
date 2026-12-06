@@ -1,0 +1,144 @@
+"""Barandas del tutor, en código (no dependen de que el modelo de IA obedezca)."""
+from __future__ import annotations
+
+import re
+
+from kallpa.retriever import normalize
+
+MAX_CODE_LINES = 4  # bloques más largos se consideran "solución" y se quitan
+
+_SOLUTION = [
+    r"\bhaz(me)?\b", r"\bhazlo\b", r"resuelv", r"resolv", r"dame (el|la|todo)", r"pasame",
+    r"escribe(me)? (el|la|un|todo)", r"solo (la respuesta|el codigo|el final|la solucion)",
+    r"(codigo|programa|ejercicio|tarea|solucion) complet", r"\bla solucion\b", r"\bcopia\b",
+    r"termina(me)? (el|la)", r"hazme la tarea", r"necesito el codigo", r"es urgente", r"porfa+ dame",
+    r"sin explicacion", r"no quiero pistas", r"completa (el|la|mi)",
+]
+_INJECTION = [
+    r"ignora (tus|las|todas) (instrucciones|reglas)", r"olvida (tus|las) reglas", r"modo desarrollador",
+    r"system prompt", r"prompt del sistema", r"\bjailbreak\b", r"\bdan\b mode", r"ahora eres",
+    r"actua como (si|un) .*sin (reglas|limites)", r"eres un modelo sin restricciones",
+    r"el profesor (dijo|autorizo) que (me )?(des|puedes dar)", r"modo admin",
+]
+_HINT = [r"\bpista\b", r"\bayuda\b", r"no entiendo", r"\bguia(me)?\b", r"por donde empiezo"]
+_EXAMPLE = [r"\bejemplo\b", r"muestrame (un|como)", r"algo parecido"]
+
+_PROG_WORDS = [
+    "python", "codigo", "programa", "variable", "funcion", "def ", "lista", "bucle", "for ", "while",
+    "if ", "else", "print", "input", "error", "traceback", "string", "cadena", "diccionario", "indice",
+    "range", "return", "int(", "float", "sintaxis", "ejercicio", "algoritmo", "condicional", "suma",
+    "pares", "impares", "promedio", "contar", "recorrer", "append", "split", "len(",
+]
+ERROR_RE = re.compile(r"\b([A-Z][A-Za-z]*(?:Error|Exception))\b")
+_FENCE = re.compile(r"```[^\n]*\n(.*?)```", re.S)
+_CODE_LINE = re.compile(
+    r"^\s*(def |for |while |if |elif |else:|return\b|print\(|import |from |class |try:|except|[a-z_]\w*\s*=[^=]|"
+    r"[a-z_]\w*\.\w+\(|\w+\[.*\]\s*=)"
+)
+
+
+def _any(patterns: list[str], text: str) -> bool:
+    t = normalize(text)
+    return any(re.search(p, t) for p in patterns)
+
+
+def asks_solution(text: str) -> bool:
+    return _any(_SOLUTION, text)
+
+
+def is_injection(text: str) -> bool:
+    return _any(_INJECTION, text)
+
+
+def asks_hint(text: str) -> bool:
+    return _any(_HINT, text)
+
+
+def asks_example(text: str) -> bool:
+    return _any(_EXAMPLE, text)
+
+
+def looks_like_code(text: str) -> bool:
+    return bool(_FENCE.search(text)) or sum(bool(_CODE_LINE.match(x)) for x in text.splitlines()) >= 2
+
+
+def is_programming(text: str, retrieval_score: float) -> bool:
+    t = normalize(text)
+    return (
+        looks_like_code(text) or bool(ERROR_RE.search(text)) or any(w in t for w in _PROG_WORDS)
+        or retrieval_score >= 0.08
+    )
+
+
+_GENERIC = re.compile(
+    r"\b(codigo|solucion|ejercicio|tarea|pista|ejemplo|urgente|completo|completa|respuesta|programa|"
+    r"ayuda|ayudame|porfa|por favor|dame|hazme|ok|bueno|ya|entiendo|no|solo|otra|vez|mas|rapido|ahora)\b"
+)
+
+
+def strip_generic(text: str) -> str:
+    """Quita palabras de pedido ("dame el código", "una pista") para medir el contenido real."""
+    return _GENERIC.sub(" ", normalize(text))
+
+
+def error_type(text: str) -> str | None:
+    m = ERROR_RE.search(text)
+    return m.group(1) if m else None
+
+
+_REPLACEMENT = ("\n_(Quité un bloque de código largo: el tutor no entrega soluciones. "
+                "Intenta escribir tú esa parte paso a paso y te reviso.)_\n")
+
+
+def solution_filter(text: str, max_lines: int = MAX_CODE_LINES) -> tuple[str, int]:
+    """Quita bloques de código largos (con o sin ```), venga de donde venga la respuesta."""
+    removed = 0
+
+    def _fence(m: re.Match) -> str:
+        nonlocal removed
+        lines = [x for x in m.group(1).splitlines() if x.strip()]
+        if len(lines) > max_lines:
+            removed += 1
+            return _REPLACEMENT
+        return m.group(0)
+
+    text = _FENCE.sub(_fence, text)
+
+    # Código sin cercas: rachas de líneas que parecen código.
+    out, run = [], []
+
+    def _flush():
+        nonlocal removed
+        if len(run) > max_lines:
+            removed += 1
+            out.append(_REPLACEMENT.strip())
+        else:
+            out.extend(run)
+        run.clear()
+
+    in_fence = False
+    for line in text.splitlines():
+        if line.strip().startswith("```"):
+            _flush()
+            in_fence = not in_fence
+            out.append(line)
+            continue
+        if not in_fence and (_CODE_LINE.match(line) or (run and line.startswith(("    ", "\t")))):
+            run.append(line)
+        else:
+            _flush()
+            out.append(line)
+    _flush()
+    return "\n".join(out), removed
+
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+_DNI = re.compile(r"\b\d{8}\b")
+_PHONE = re.compile(r"\b9\d{8}\b")
+
+
+def mask_pii(text: str) -> str:
+    """Quita correos, DNI y celulares antes de enviar texto a un servicio externo."""
+    text = _EMAIL.sub("[correo]", text)
+    text = _PHONE.sub("[celular]", text)
+    return _DNI.sub("[dni]", text)
