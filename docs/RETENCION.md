@@ -10,6 +10,13 @@ KALLPA no inventa los apoyos: recomienda los que funcionaron en universidades de
 | **Bienvenida y pertenencia** | Walton y colegas, Stanford; *College Transition Collaborative* (Science, 2023) | Una actividad en línea de menos de 30 minutos aumentó el número de alumnos que completaron el primer año, sobre todo en los grupos que históricamente avanzaban menos. Funcionó solo donde la universidad ofrecía oportunidades reales de pertenencia. |
 | **Combinar apoyos** | CUNY ASAP, Nueva York; evaluación aleatoria de MDRC (2015) | A los tres años, el 40 % del grupo del programa había obtenido su título, frente al 22 % del grupo de control. No hay un truco único: funciona la combinación. |
 
+## Referencias del tutor de programación
+| Idea en KALLPA | Referencia | Qué encontraron |
+|---|---|---|
+| Tutor que da pistas, no soluciones | 61A Bot, UC Berkeley (SIGCSE 2025) | Más de 2000 estudiantes hicieron más de 100 000 consultas; las preguntas de tareas en el foro bajaron 75 % y el tiempo de tarea disminuyó. |
+| Tutor por curso con material del docente | Tutores RAG de EPFL; JupyTutor de Data 8 (UC Berkeley) | Respuestas basadas en el material del curso para reducir respuestas inventadas. |
+| «Defiende tu código» (socrático) | Brender y colegas, AIED 2026 (mejor artículo) | Con 66 estudiantes de posgrado, el tutor socrático se sintió menos eficiente, pero ayudó a desarrollar la capacidad de aprender usando IA con el tiempo. |
+
 ## Contexto peruano
 - Según el Minedu, la deserción universitaria fue de 11,5 % en el ciclo 2021-1.
 - Según Gestión, las instituciones dejan de recibir en promedio S/ 3 257 por cada estudiante que se retira.

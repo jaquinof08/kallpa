@@ -8,7 +8,7 @@ from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -22,7 +22,8 @@ from kallpa import db
 from kallpa.chat.service import Assistant, ChatSession
 from kallpa.config import REPORTS, get_settings
 from kallpa.support.catalog import CATALOG
-from kallpa.tutor import guards
+from kallpa.tutor import courses, defense, guards
+from kallpa.tutor.tutor import TutorSession
 from kallpa.web.security import (
     SECURITY_HEADERS,
     RateLimiter,
@@ -49,6 +50,7 @@ async def lifespan(_app: FastAPI):
         log.warning("Modelos no encontrados: entrenando ahora (en producción se entrena al desplegar).")
         pipeline.train()
     log.info("datos: %s", pipeline.seed_database())
+    courses.ensure_default_course()
     assistant()
     yield
 
@@ -61,6 +63,7 @@ app = FastAPI(
 limiter = RateLimiter()
 _assistant: Assistant | None = None
 _chat_sessions: OrderedDict[str, ChatSession] = OrderedDict()
+_tutor_sessions: OrderedDict[str, TutorSession] = OrderedDict()
 _chat_lock = threading.Lock()
 
 
@@ -204,6 +207,8 @@ def logout(response: Response, user: CurrentUser = Depends(current_user)):
         s.commit()
     with _chat_lock:
         _chat_sessions.pop(user.token_hash, None)
+        for key in [k for k in _tutor_sessions if k.startswith(user.token_hash)]:
+            _tutor_sessions.pop(key, None)
     response.delete_cookie(COOKIE, path="/")
     return {"ok": True}
 
@@ -252,7 +257,7 @@ def chat(data: ChatIn, request: Request, user: CurrentUser = Depends(require("al
                                 pidio_solucion=guards.asks_solution(data.mensaje)))
         s.commit()
     keys = ["respuesta", "agente", "fuentes", "proveedor", "nivel", "nivel_nombre", "tema", "derivacion_humana",
-            "filtros", "enrutamiento", "ejemplo"]
+            "filtros", "enrutamiento", "ir_a_tutor"]
     result = {k: out[k] for k in keys if k in out}
     result["aviso_bienestar"] = bool(referral)
     return result
@@ -302,6 +307,182 @@ def student_checkin(data: CheckinIn, user: CurrentUser = Depends(require("alumno
            "ayuda": "Gracias por contarnos. Una persona de Bienestar revisará tu caso esta semana.",
            "hablar": "Listo, avisamos a Bienestar: una persona te contactará esta semana."}
     return {"mensaje": msg[data.respuesta]}
+
+
+# --- Tutor de Programación (pestaña propia, un tutor por curso) -------------------------------------
+CursoId = Annotated[str, Field(min_length=2, max_length=20, pattern=r"^[A-Za-z0-9_-]+$")]
+
+
+@app.get("/api/cursos")
+def list_courses(user: CurrentUser = Depends(require("alumno", "docente", "admin"))):
+    with db.session() as s:
+        q = select(db.Course)
+        if user.role == "docente":
+            q = q.where(db.Course.docente == user.username)
+        rows = s.scalars(q.order_by(db.Course.id)).all()
+        return [{"id": c.id, "nombre": c.nombre, "docente": c.docente} for c in rows]
+
+
+class TutorIn(BaseModel):
+    curso_id: CursoId
+    mensaje: str = Field(min_length=1, max_length=2000)
+    codigo: str = Field(default="", max_length=4000)
+
+
+@app.post("/api/tutor/chat")
+def tutor_chat(data: TutorIn, user: CurrentUser = Depends(require("alumno"))):
+    if not limiter.allow(f"chat:{user.id}", 20, 60):
+        raise HTTPException(429, "Vas muy rápido. Espera un momento antes de enviar otro mensaje.")
+    tutor = courses.get_tutor(data.curso_id)
+    if tutor is None:
+        raise HTTPException(404, "Ese curso no existe o aún no tiene material.")
+    key = f"{user.token_hash}:{data.curso_id}"
+    with _chat_lock:
+        sess = _tutor_sessions.pop(key, None) or TutorSession()
+        _tutor_sessions[key] = sess
+        while len(_tutor_sessions) > 2000:
+            _tutor_sessions.popitem(last=False)
+    out = tutor.respond(data.mensaje, sess, code=data.codigo)
+    with db.session() as s:
+        referral = out.get("crear_derivacion")
+        if referral:  # crisis detectada también en el tutor
+            s.add(db.WellbeingReferral(estudiante_id=user.estudiante_id, nivel=referral["nivel"],
+                                       motivo=referral.get("motivo", "")[:120]))
+            db.audit(s, "sistema", "derivacion_bienestar", user.estudiante_id, {"nivel": referral["nivel"]})
+        if out.get("tema") not in {None, "fuera_de_tema", "bienestar"}:
+            s.add(db.TutorEvent(tema=str(out["tema"])[:80], nivel=int(out.get("nivel", 1)), curso_id=data.curso_id,
+                                proveedor=str(out.get("proveedor", "offline"))[:20],
+                                codigo_quitado=int(out.get("filtros", {}).get("codigo_quitado", 0)),
+                                pidio_solucion=guards.asks_solution(data.mensaje)))
+        s.commit()
+    keys = ["respuesta", "agente", "fuentes", "proveedor", "nivel", "nivel_nombre", "tema", "filtros"]
+    result = {k: out[k] for k in keys if k in out}
+    result["aviso_bienestar"] = bool(referral)
+    return result
+
+
+class DefenseStart(BaseModel):
+    curso_id: CursoId
+    ejercicio: str = Field(min_length=3, max_length=120)
+    codigo: str = Field(min_length=10, max_length=defense.MAX_CODE)
+
+
+@app.post("/api/tutor/defensa")
+def defense_start(data: DefenseStart, user: CurrentUser = Depends(require("alumno"))):
+    if not limiter.allow(f"defensa:{user.id}", 6, 60):
+        raise HTTPException(429, "Espera un momento antes de iniciar otra defensa.")
+    with db.session() as s:
+        if s.get(db.Course, data.curso_id) is None:
+            raise HTTPException(404, "Curso no encontrado.")
+    preguntas, provider = defense.make_questions(data.ejercicio, data.codigo)
+    with db.session() as s:
+        d = db.Defense(estudiante_id=user.estudiante_id, curso_id=data.curso_id, ejercicio=data.ejercicio.strip(),
+                       codigo=data.codigo, preguntas=preguntas, proveedor=provider[:20])
+        s.add(d)
+        db.audit(s, user.username, "defensa_iniciada", user.estudiante_id, {"curso": data.curso_id})
+        s.commit()
+        return {"id": d.id, "preguntas": preguntas, "proveedor": provider}
+
+
+class DefenseAnswers(BaseModel):
+    respuestas: list[str] = Field(min_length=3, max_length=3)
+
+
+@app.post("/api/tutor/defensa/{def_id}/respuestas")
+def defense_answer(def_id: int, data: DefenseAnswers, user: CurrentUser = Depends(require("alumno"))):
+    answers = [a.strip()[:1500] for a in data.respuestas]
+    with db.session() as s:
+        d = s.get(db.Defense, def_id)
+        if d is None or d.estudiante_id != user.estudiante_id:
+            raise HTTPException(404, "Defensa no encontrada.")
+        if d.respuestas is not None:
+            raise HTTPException(409, "Ya respondiste esta defensa.")
+        code, questions = d.codigo, list(d.preguntas)
+    evaluation, overall, provider = defense.evaluate(code, questions, answers)
+    with db.session() as s:
+        d = s.get(db.Defense, def_id)
+        d.respuestas, d.evaluacion, d.nivel_global = answers, evaluation, overall
+        d.proveedor = (d.proveedor if provider == "offline" else provider)[:20]
+        db.audit(s, user.username, "defensa_respondida", user.estudiante_id, {"nivel": overall})
+        s.commit()
+    return {"evaluacion": evaluation, "nivel_global": overall}
+
+
+# --- Docente: material del curso y defensas -------------------------------------------------------
+def _own_course(s, curso_id: str, user: CurrentUser) -> db.Course:
+    c = s.get(db.Course, curso_id)
+    if c is None or (user.role != "admin" and c.docente != user.username):
+        raise HTTPException(404, "Curso no encontrado.")
+    return c
+
+
+@app.get("/api/docente/materiales")
+def list_materials(curso_id: str, user: CurrentUser = Depends(require("docente", "admin"))):
+    with db.session() as s:
+        _own_course(s, curso_id, user)
+        rows = s.scalars(select(db.Material).where(db.Material.curso_id == curso_id, db.Material.activo.is_(True))
+                         .order_by(db.Material.creado.desc())).all()
+        return {"base": curso_id == courses.DEFAULT_COURSE["id"],
+                "materiales": [{"id": m.id, "titulo": m.titulo, "caracteres": len(m.contenido),
+                                "subido_por": m.subido_por, "creado": m.creado.isoformat()} for m in rows]}
+
+
+class MaterialIn(BaseModel):
+    curso_id: CursoId
+    titulo: str = Field(min_length=3, max_length=120)
+    contenido: str = Field(min_length=courses.MIN_MATERIAL, max_length=courses.MAX_MATERIAL)
+
+
+@app.post("/api/docente/materiales")
+def upload_material(data: MaterialIn, user: CurrentUser = Depends(require("docente", "admin"))):
+    try:
+        titulo, contenido = courses.clean_material(data.titulo, data.contenido)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    with db.session() as s:
+        _own_course(s, data.curso_id, user)
+        m = db.Material(curso_id=data.curso_id, titulo=titulo, contenido=contenido, subido_por=user.username)
+        s.add(m)
+        db.audit(s, user.username, "material_subido", data.curso_id, {"titulo": titulo, "caracteres": len(contenido)})
+        s.commit()
+        return {"id": m.id, "secciones": len(courses.parse_markdown(contenido, titulo, "nuevo"))}
+
+
+@app.post("/api/docente/materiales/{mat_id}/quitar")
+def remove_material(mat_id: int, user: CurrentUser = Depends(require("docente", "admin"))):
+    with db.session() as s:
+        m = s.get(db.Material, mat_id)
+        if m is None:
+            raise HTTPException(404, "Material no encontrado.")
+        _own_course(s, m.curso_id, user)
+        m.activo = False
+        db.audit(s, user.username, "material_quitado", m.curso_id, {"material": mat_id})
+        s.commit()
+    return {"ok": True}
+
+
+@app.get("/api/docente/defensas")
+def list_defenses(curso_id: str, user: CurrentUser = Depends(require("docente", "admin"))):
+    with db.session() as s:
+        _own_course(s, curso_id, user)
+        rows = s.scalars(select(db.Defense).where(db.Defense.curso_id == curso_id, db.Defense.respuestas.is_not(None))
+                         .order_by(db.Defense.creado.desc()).limit(50)).all()
+        return [{"id": d.id, "estudiante_id": d.estudiante_id, "ejercicio": d.ejercicio, "nivel": d.nivel_global,
+                 "creado": d.creado.isoformat()} for d in rows]
+
+
+@app.get("/api/docente/defensas/{def_id}")
+def defense_detail(def_id: int, user: CurrentUser = Depends(require("docente", "admin"))):
+    with db.session() as s:
+        d = s.get(db.Defense, def_id)
+        if d is None:
+            raise HTTPException(404, "Defensa no encontrada.")
+        _own_course(s, d.curso_id, user)
+        db.audit(s, user.username, "defensa_vista", d.estudiante_id, {"defensa": def_id})
+        s.commit()
+        return {"id": d.id, "estudiante_id": d.estudiante_id, "ejercicio": d.ejercicio, "codigo": d.codigo,
+                "preguntas": d.preguntas, "respuestas": d.respuestas, "evaluacion": d.evaluacion,
+                "nivel": d.nivel_global, "proveedor": d.proveedor}
 
 
 # --- Consejero ----------------------------------------------------------------------------------

@@ -59,17 +59,44 @@
         </div>
       </div>
       <div class="col wide">
-        <div class="card chat">
-          <h2>Asistente KALLPA</h2>
-          <p class="muted">Tutor de Programación (pistas, no soluciones), trámites y tu avance.</p>
+        <div class="row tabs" role="tablist">
+          <button id="tab-uni" data-tab="uni" role="tab">Mi universidad</button>
+          <button id="tab-tutor" data-tab="tutor" class="ghost" role="tab">Tutor de Programación</button>
+        </div>
+        <div id="panel-uni" class="card chat">
+          <h2>Asistente de la universidad</h2>
+          <p class="muted">Trámites, pagos, tu avance y Bienestar.</p>
           <div id="chat-log" class="chat-log" aria-live="polite"></div>
           <form id="chat-form">
             <textarea id="chat-msg" rows="2" maxlength="2000" placeholder="Escribe tu pregunta…" required></textarea>
-            <details><summary>Pegar código o error (opcional)</summary>
-              <textarea id="chat-code" rows="5" maxlength="4000" class="mono" placeholder="Pega aquí tu código o el error"></textarea>
-            </details>
             <button type="submit">Enviar</button>
           </form>
+        </div>
+        <div id="panel-tutor" class="hidden">
+          <div class="card chat">
+            <div class="row between"><h2>Tutor de Programación</h2>
+              <label class="inline">Curso <select id="tu-curso"></select></label></div>
+            <p class="muted">Te guío con pistas usando solo el material de tu curso. No hago la tarea por ti.</p>
+            <div id="tutor-log" class="chat-log" aria-live="polite"></div>
+            <form id="tutor-form">
+              <textarea id="tutor-msg" rows="2" maxlength="2000" placeholder="¿En qué estás trabado?" required></textarea>
+              <details><summary>Pegar código o error (opcional)</summary>
+                <textarea id="tutor-code" rows="5" maxlength="4000" class="mono" placeholder="Pega aquí tu código o el error"></textarea>
+              </details>
+              <button type="submit">Enviar</button>
+            </form>
+          </div>
+          <div class="card">
+            <h2>Defiende tu código</h2>
+            <p class="muted">Antes de entregar, explica tu propio código. Tu docente verá tu código y tus respuestas para ayudarte. <strong>No es una nota</strong> y nunca se ejecuta tu código.</p>
+            <div id="df-start">
+              <label>Ejercicio<input id="df-ejercicio" maxlength="120" placeholder="Ej.: Laboratorio 3 – suma de pares"></label>
+              <label>Tu código<textarea id="df-codigo" rows="7" maxlength="4000" class="mono" placeholder="Pega aquí tu solución"></textarea></label>
+              <button id="df-go">Empezar</button>
+            </div>
+            <div id="df-questions" class="hidden"></div>
+            <p id="df-msg" class="error"></p>
+          </div>
         </div>
       </div>
     </section>
@@ -98,6 +125,25 @@
 
     <!-- Docente -->
     <section id="view-docente" class="hidden">
+      <div class="row between"><h1 class="h1-small">Mi curso</h1><label class="inline">Curso <select id="dc-curso"></select></label></div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Material del curso</h2>
+          <p class="muted">El tutor responde solo con este material. Usa títulos con <code>## Tema</code> para separar secciones. Archivos .md o .txt.</p>
+          <p id="dc-base" class="muted hidden">Este curso también usa la guía base de Python de KALLPA.</p>
+          <ul id="dc-materiales" class="list small"></ul>
+          <label>Título<input id="dc-titulo" maxlength="120" placeholder="Ej.: Semana 5 – Listas"></label>
+          <label>Archivo (.md o .txt)<input id="dc-archivo" type="file" accept=".md,.txt,text/plain,text/markdown"></label>
+          <button id="dc-subir">Subir material</button>
+          <p id="dc-msg" class="muted"></p>
+        </div>
+        <div class="card">
+          <h2>Defensas de código recientes</h2>
+          <p class="muted">Cuánto entienden los alumnos su propio código. Es una guía para conversar, no una nota.</p>
+          <ul id="dc-defensas" class="list small"></ul>
+          <div id="dc-defensa" class="hidden"></div>
+        </div>
+      </div>
       <div class="stats" id="dc-stats"></div>
       <div class="card"><h2>¿En qué se traba el curso?</h2>
         <p class="muted">Solo datos agregados: no se ven conversaciones.</p>

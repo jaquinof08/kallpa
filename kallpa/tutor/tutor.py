@@ -97,13 +97,20 @@ class Tutor:
                     "respuesta": "No puedo cambiar mis reglas ni darte la solución completa, pero sí te ayudo "
                                  "a llegar tú mismo. ¿En qué parte exacta de tu ejercicio estás trabado?"}
 
+        unknown = sorted(t for t in guards.tech_terms(full) if not self.rag.knows(t))
+        if unknown:  # como en los tutores por curso: no se inventa nada fuera del material del docente
+            return {**result, "tema": "fuera_del_material", "proveedor": "regla",
+                    "respuesta": f"Eso ({', '.join(unknown)}) no aparece en el material de este curso. Para no "
+                                 "darte información que no corresponde, pregúntale a tu docente o revisa si es "
+                                 "de otro curso. ¿Te ayudo con algún tema del curso?"}
+
         follow_up = guards.asks_solution(message) or guards.asks_hint(message) or guards.asks_example(message)
         word_score = self.rag.word_score(guards.strip_generic(full)) if full else 0.0
         on_topic = guards.is_programming(full, word_score) or (follow_up and session.tema is not None)
         if not on_topic:
             return {**result, "tema": "fuera_de_tema", "proveedor": "regla",
                     "respuesta": "Soy el tutor del curso de Programación en Python, así que solo puedo ayudarte "
-                                 "con temas del curso. Para trámites o tu avance, usa el asistente de KALLPA. "
+                                 "con temas del curso. Para trámites, pagos o tu avance, usa la pestaña «Mi universidad». "
                                  "¿Tienes alguna duda de programación?"}
 
         err = guards.error_type(full)

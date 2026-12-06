@@ -163,6 +163,23 @@ def strip_model_code(text: str) -> tuple[str, int]:
     return text.strip(), removed + n
 
 
+_KNOWN_LIBS = {
+    "pandas", "numpy", "django", "flask", "fastapi", "tkinter", "requests", "matplotlib", "seaborn", "selenium",
+    "pygame", "scipy", "sklearn", "tensorflow", "pytorch", "torch", "opencv", "kivy", "streamlit", "beautifulsoup",
+    "sqlalchemy", "keras", "plotly", "turtle", "asyncio", "threading", "regex",
+}
+_IMPORT = re.compile(r"(?:^|\s)(?:import|from)\s+([a-zA-Z_]\w*)")
+_LIB_WORD = re.compile(r"(?:librer[ií]a|biblioteca|m[oó]dulo|framework|paquete)\s+(?:de\s+)?([a-zA-Z_]\w{2,})", re.I)
+
+
+def tech_terms(text: str) -> set[str]:
+    """Librerías o módulos que menciona el alumno (para no responder sobre algo fuera del curso)."""
+    t = text or ""
+    terms = {m.lower() for m in _IMPORT.findall(t)} | {m.lower() for m in _LIB_WORD.findall(t)}
+    terms |= {w for w in re.findall(r"[a-z]+", normalize(t)) if w in _KNOWN_LIBS}
+    return terms
+
+
 _WORD = re.compile(r"[a-z]{4,}")
 
 

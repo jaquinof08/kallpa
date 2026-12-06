@@ -113,9 +113,90 @@ async function loadStudent() {
   if (r.apoyo_aprobado) { $("al-apoyo-nombre").textContent = r.apoyo_aprobado.nombre; $("al-apoyo-texto").textContent = r.apoyo_aprobado.que_es; }
   $("al-bienvenida").classList.toggle("hidden", !r.bienvenida);
   if (!$("chat-log").childElementCount) {
-    addBot({ respuesta: "Hola, soy KALLPA. Pregúntame sobre el curso de Programación, un trámite o tu avance.", fuentes: [] });
+    addBot({ respuesta: "Hola, soy el asistente de KALLPA. Pregúntame por un trámite, tu avance o cómo te sientes.", fuentes: [] });
+  }
+  await loadCourses($("tu-curso"));
+  if (!$("tutor-log").childElementCount) {
+    addBot({ respuesta: "Hola, soy tu tutor de programación. Cuéntame en qué estás trabado o pega tu error: te guío paso a paso.", fuentes: [] }, $("tutor-log"));
   }
 }
+
+async function loadCourses(select) {
+  const list = await api("/api/cursos");
+  const current = select.value;
+  select.replaceChildren(...list.map((c) => { const o = el("option", "", `${c.id} · ${c.nombre}`); o.value = c.id; return o; }));
+  if (current && list.some((c) => c.id === current)) select.value = current;
+  return list;
+}
+
+function showTab(name) {
+  $("panel-uni").classList.toggle("hidden", name !== "uni");
+  $("panel-tutor").classList.toggle("hidden", name !== "tutor");
+  $("tab-uni").classList.toggle("ghost", name !== "uni");
+  $("tab-tutor").classList.toggle("ghost", name !== "tutor");
+}
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+$("tutor-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const msg = $("tutor-msg").value.trim();
+  const code = $("tutor-code").value.trim();
+  if (!msg) return;
+  const log = $("tutor-log");
+  addUser(msg, code, log);
+  $("tutor-msg").value = ""; $("tutor-code").value = "";
+  const btn = $("tutor-form").querySelector("button[type=submit]");
+  btn.disabled = true;
+  try { addBot(await api("/api/tutor/chat", { method: "POST", body: { curso_id: $("tu-curso").value, mensaje: msg, codigo: code } }), log); }
+  catch (e) { addBot({ respuesta: e.message, fuentes: [] }, log); }
+  finally { btn.disabled = false; }
+});
+$("tutor-msg").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("tutor-form").requestSubmit(); }
+});
+$("tu-curso").addEventListener("change", () => {
+  $("tutor-log").replaceChildren();
+  addBot({ respuesta: "Cambiaste de curso: ahora respondo con el material de " + $("tu-curso").selectedOptions[0].textContent + ".", fuentes: [] }, $("tutor-log"));
+});
+
+// ---- Defiende tu código ---------------------------------------------------------------------------
+const NIVEL_TXT = { alta: "entiende bien", media: "entiende en parte", baja: "necesita repasar" };
+$("df-go").addEventListener("click", async () => {
+  $("df-msg").textContent = "";
+  const ejercicio = $("df-ejercicio").value.trim();
+  const codigo = $("df-codigo").value.trim();
+  if (ejercicio.length < 3 || codigo.length < 10) { $("df-msg").textContent = "Escribe el nombre del ejercicio y pega tu código."; return; }
+  $("df-go").disabled = true;
+  try {
+    const r = await api("/api/tutor/defensa", { method: "POST", body: { curso_id: $("tu-curso").value, ejercicio, codigo } });
+    const box = $("df-questions"); box.replaceChildren();
+    box.append(el("p", "", "Responde con tus propias palabras:"));
+    const inputs = r.preguntas.map((q, i) => {
+      const wrap = el("div", "qa"); wrap.append(el("div", "q", `${i + 1}. `)); inline(wrap.firstChild, q);
+      const ta = el("textarea"); ta.rows = 3; ta.maxLength = 1500; wrap.append(ta); box.append(wrap); return ta;
+    });
+    const send = el("button", "", "Enviar respuestas");
+    send.addEventListener("click", async () => {
+      if (inputs.some((t) => t.value.trim().length < 3)) { $("df-msg").textContent = "Responde las tres preguntas."; return; }
+      send.disabled = true;
+      try {
+        const ev2 = await api(`/api/tutor/defensa/${r.id}/respuestas`, { method: "POST", body: { respuestas: inputs.map((t) => t.value) } });
+        ev2.evaluacion.forEach((e, i) => {
+          const fb = el("p", "note"); fb.append(el("span", `lvl ${e.nivel}`, NIVEL_TXT[e.nivel])); fb.append(document.createTextNode(" " + e.comentario));
+          inputs[i].replaceWith(el("p", "", inputs[i].value)); box.children[i + 1].append(fb);
+        });
+        const g = el("p", "strong", "Resultado: "); g.append(el("span", `lvl ${ev2.nivel_global}`, NIVEL_TXT[ev2.nivel_global]));
+        box.append(g, el("p", "muted", "Tu docente verá este resumen para ayudarte. No es una nota."));
+        send.remove();
+        const again = el("button", "ghost", "Defender otro código");
+        again.addEventListener("click", () => { box.classList.add("hidden"); $("df-start").classList.remove("hidden"); $("df-codigo").value = ""; $("df-go").disabled = false; });
+        box.append(again);
+      } catch (e) { $("df-msg").textContent = e.message; send.disabled = false; }
+    });
+    box.append(send);
+    $("df-start").classList.add("hidden"); box.classList.remove("hidden");
+  } catch (e) { $("df-msg").textContent = e.message; $("df-go").disabled = false; }
+});
 
 document.querySelectorAll("[data-checkin]").forEach((b) =>
   b.addEventListener("click", async () => {
@@ -127,41 +208,40 @@ document.querySelectorAll("[data-checkin]").forEach((b) =>
   })
 );
 
-function scrollChat() { $("chat-log").scrollTop = $("chat-log").scrollHeight; }
-function addUser(text, code) {
+function scrollChat(log) { log.scrollTop = log.scrollHeight; }
+function addUser(text, code, log = $("chat-log")) {
   const m = el("div", "msg user");
   renderText(m, text);
   if (code) m.append(el("pre", "", code));
-  $("chat-log").append(m);
-  scrollChat();
+  log.append(m);
+  scrollChat(log);
 }
 const LEVEL_NAME = { pregunta_guia: "pregunta guía", pista: "pista", ejemplo_parecido: "ejemplo parecido" };
-function addBot(r) {
+function addBot(r, log = $("chat-log")) {
   const special = r.agente === "bienestar" || r.agente === "retencion";
   const m = el("div", "msg bot" + (special ? " bienestar" : ""));
   renderText(m, r.respuesta);
   if (r.aviso_bienestar) m.append(el("div", "notice", "✓ Se avisó a Bienestar Universitario."));
+  if (r.ir_a_tutor) { const b = el("button", "ghost", "Ir al Tutor de Programación"); b.addEventListener("click", () => showTab("tutor")); m.append(b); }
   const meta = el("div", "meta");
   (r.fuentes || []).forEach((f) => meta.append(el("span", "chip", f)));
   if (r.nivel_nombre) meta.append(el("span", "chip level", "ayuda: " + (LEVEL_NAME[r.nivel_nombre] || r.nivel_nombre)));
   if (r.proveedor) meta.append(el("span", "chip", "vía " + r.proveedor.replace("_", " ")));
   if (r.filtros && r.filtros.codigo_quitado) meta.append(el("span", "chip level", "código quitado por seguridad"));
   if (meta.childElementCount) m.append(meta);
-  $("chat-log").append(m);
-  scrollChat();
+  log.append(m);
+  scrollChat(log);
 }
 
 $("chat-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const msg = $("chat-msg").value.trim();
-  const code = $("chat-code").value.trim();
   if (!msg) return;
-  addUser(msg, code);
+  addUser(msg, "");
   $("chat-msg").value = "";
-  $("chat-code").value = "";
   const btn = $("chat-form").querySelector("button[type=submit]");
   btn.disabled = true;
-  try { addBot(await api("/api/chat", { method: "POST", body: { mensaje: msg, codigo: code } })); }
+  try { addBot(await api("/api/chat", { method: "POST", body: { mensaje: msg } })); }
   catch (e) { addBot({ respuesta: e.message, fuentes: [] }); }
   finally { btn.disabled = false; }
 });
@@ -314,7 +394,63 @@ async function loadReferrals() {
 document.querySelectorAll("[data-estado]").forEach((b) => b.addEventListener("click", () => loadCases(b.dataset.estado)));
 
 // ---- Docente -------------------------------------------------------------------------------------
+async function loadTeacherCourse() {
+  const curso = $("dc-curso").value;
+  if (!curso) return;
+  const m = await api(`/api/docente/materiales?curso_id=${encodeURIComponent(curso)}`);
+  $("dc-base").classList.toggle("hidden", !m.base);
+  const ul = $("dc-materiales"); ul.replaceChildren();
+  if (!m.materiales.length) ul.append(el("li", "muted", "Aún no subiste material a este curso."));
+  m.materiales.forEach((x) => {
+    const li = el("li", "", `${x.titulo} · ${x.caracteres.toLocaleString("es-PE")} caracteres · ${new Date(x.creado).toLocaleDateString("es-PE")} `);
+    const q = el("button", "linkbtn", "quitar");
+    q.addEventListener("click", async () => { try { await api(`/api/docente/materiales/${x.id}/quitar`, { method: "POST" }); loadTeacherCourse(); } catch (e) { $("dc-msg").textContent = e.message; } });
+    li.append(q); ul.append(li);
+  });
+  const d = await api(`/api/docente/defensas?curso_id=${encodeURIComponent(curso)}`);
+  const dl = $("dc-defensas"); dl.replaceChildren(); $("dc-defensa").classList.add("hidden");
+  if (!d.length) dl.append(el("li", "muted", "Aún no hay defensas en este curso."));
+  d.forEach((x) => {
+    const li = el("li", "", `${x.estudiante_id} · ${x.ejercicio} `);
+    li.append(el("span", `lvl ${x.nivel}`, NIVEL_TXT[x.nivel] || x.nivel));
+    const v = el("button", "linkbtn", " ver"); v.addEventListener("click", () => showDefense(x.id)); li.append(v);
+    dl.append(li);
+  });
+}
+
+async function showDefense(id) {
+  const d = await api(`/api/docente/defensas/${id}`);
+  const box = $("dc-defensa"); box.replaceChildren(); box.classList.remove("hidden");
+  box.append(el("h3", "", `${d.estudiante_id} · ${d.ejercicio}`), el("pre", "", d.codigo));
+  d.preguntas.forEach((q, i) => {
+    const w = el("div", "qa"); const qq = el("div", "q"); inline(qq, `${i + 1}. ${q}`); w.append(qq);
+    w.append(el("p", "", (d.respuestas || [])[i] || "—"));
+    const e = (d.evaluacion || [])[i];
+    if (e) { const fb = el("p", "note"); fb.append(el("span", `lvl ${e.nivel}`, NIVEL_TXT[e.nivel])); fb.append(document.createTextNode(" " + e.comentario)); w.append(fb); }
+    box.append(w);
+  });
+}
+
+$("dc-subir").addEventListener("click", async () => {
+  const f = $("dc-archivo").files[0];
+  const titulo = $("dc-titulo").value.trim();
+  $("dc-msg").textContent = "";
+  if (!f || titulo.length < 3) { $("dc-msg").textContent = "Elige un archivo y escribe un título."; return; }
+  if (!/\.(md|txt)$/i.test(f.name)) { $("dc-msg").textContent = "Solo archivos .md o .txt."; return; }
+  if (f.size > 200000) { $("dc-msg").textContent = "El archivo es muy grande (máximo 200 KB)."; return; }
+  try {
+    const contenido = await f.text();
+    const r = await api("/api/docente/materiales", { method: "POST", body: { curso_id: $("dc-curso").value, titulo, contenido } });
+    $("dc-msg").textContent = `✓ Material subido (${r.secciones} secciones). El tutor ya lo usa.`;
+    $("dc-titulo").value = ""; $("dc-archivo").value = "";
+    loadTeacherCourse();
+  } catch (e) { $("dc-msg").textContent = e.message; }
+});
+$("dc-curso").addEventListener("change", loadTeacherCourse);
+
 async function loadTeacher() {
+  await loadCourses($("dc-curso"));
+  await loadTeacherCourse();
   const r = await api(`/api/docente/tablero?incluir_ejemplos=${$("dc-ejemplos").checked}`);
   $("dc-stats").replaceChildren(
     stat("consultas al tutor", r.total),

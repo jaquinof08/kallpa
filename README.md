@@ -8,7 +8,7 @@ Proyecto académico que mejora el *EduAgent* del curso, para la **Universidad Au
 |---|---|---|
 | 1. Detectar bien | Compara a cada alumno con **su propia costumbre**. La deuda habitual (p. ej. quien paga a fin de ciclo) **nunca** dispara una alerta. Antes de escalar, se le pregunta al propio alumno. | Señales de compromiso (NTU, Reino Unido) |
 | 2. Ayudar a terminar | Recomienda el apoyo que más ayuda a cada alumno con un presupuesto limitado: microayuda, recordatorio, mentoría o bienvenida. **Una persona aprueba todo.** | Georgia State (microayudas y chatbot), InsideTrack, Stanford |
-| 3. Enseñar bien | Tutor de Programación en Python que da pistas y explica errores, **pero nunca entrega la tarea**. El docente ve en qué se traba el curso, sin leer conversaciones. | CS50 Duck (Harvard) |
+| 3. Enseñar bien | **Tutor de Programación en su propia pestaña**, uno por curso: responde solo con el material que sube el docente, da pistas y explica errores, **pero nunca entrega la tarea**. Con **«Defiende tu código»**, el alumno explica su propio código antes de entregarlo y el docente ve cuánto lo entiende (no es nota; el código nunca se ejecuta). | CS50 Duck (Harvard), 61A Bot (UC Berkeley), tutores por curso con RAG (EPFL), tutor socrático (AIED 2026) |
 
 Resultados con datos simulados en [`reports/evaluacion.md`](reports/) (se generan con `python -m kallpa.cli evaluate`).
 
@@ -49,7 +49,7 @@ Cuentas demo: `alumno1`, `alumno2`, `alumno3`, `consejero1`, `docente1`, `admin1
 | `python -m kallpa.cli evaluate` | Compara KALLPA con EduAgent y evalúa el tutor con 50 mensajes trampa |
 | `python -m kallpa.cli compare-models` | Mismo tutor con Groq (grande), Ollama (pequeño) y sin IA |
 | `python -m kallpa.cli check` | Revisa tu configuración sin mostrar secretos |
-| `python -m pytest` | Corre las 77 pruebas automáticas |
+| `python -m pytest` | Corre las pruebas automáticas (más de 110) |
 
 ### Cómo trabajamos en grupo
 1. Antes de empezar: `git pull`.
@@ -77,7 +77,8 @@ kallpa/
   data/synth.py          datos simulados (Universidad Autónoma, semana 8 del ciclo)
   detect/                línea base personal, modelo calibrado, sistemas de comparación (EduAgent)
   support/               catálogo de apoyos, uplift, reparto con presupuesto, recordatorios
-  tutor/                 tutor tipo CS50 (guía de Python, barandas, escalera de ayuda)
+  tutor/                 tutor tipo CS50 (guía de Python, barandas, escalera de ayuda),
+                         tutores por curso (courses.py) y «Defiende tu código» (defense.py)
   chat/                  enrutador corregido, protocolo de bienestar, asistente
   web/                   API FastAPI + páginas (alumno, consejero, docente, admin)
   eval/                  evaluación frente a EduAgent y 50 mensajes trampa

@@ -102,9 +102,45 @@ class Meta(Base):
     valor: Mapped[str] = mapped_column(String(200))
 
 
+class Course(Base):
+    """Curso con su propio tutor: responde solo con el material que sube su docente."""
+    __tablename__ = "cursos"
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)  # p. ej. PROG1
+    nombre: Mapped[str] = mapped_column(String(120))
+    docente: Mapped[str] = mapped_column(String(40))  # usuario docente responsable
+
+
+class Material(Base):
+    __tablename__ = "materiales"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    curso_id: Mapped[str] = mapped_column(ForeignKey("cursos.id"), index=True)
+    titulo: Mapped[str] = mapped_column(String(120))
+    contenido: Mapped[str] = mapped_column(Text)
+    subido_por: Mapped[str] = mapped_column(String(40))
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Defense(Base):
+    """"Defiende tu código": preguntas sobre el código propio. Informa al docente; no es una nota."""
+    __tablename__ = "defensas"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    estudiante_id: Mapped[str | None] = mapped_column(String(20), index=True, nullable=True)
+    curso_id: Mapped[str] = mapped_column(ForeignKey("cursos.id"), index=True)
+    ejercicio: Mapped[str] = mapped_column(String(120))
+    codigo: Mapped[str] = mapped_column(Text)
+    preguntas: Mapped[list] = mapped_column(JSON)
+    respuestas: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    evaluacion: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    nivel_global: Mapped[str | None] = mapped_column(String(10), nullable=True)  # alta | media | baja
+    proveedor: Mapped[str] = mapped_column(String(20), default="offline")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class TutorEvent(Base):
     __tablename__ = "eventos_tutor"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    curso_id: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
     tema: Mapped[str] = mapped_column(String(80), index=True)
     nivel: Mapped[int] = mapped_column(Integer)
     proveedor: Mapped[str] = mapped_column(String(20))

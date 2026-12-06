@@ -34,25 +34,41 @@ class Chunk:
         return f"[{self.doc} · {self.section}]"
 
 
+def parse_markdown(content: str, default_title: str, name: str) -> list[Chunk]:
+    """Divide un documento en secciones "## ". Si no tiene secciones (texto simple), lo parte en bloques."""
+    content = content.replace("\r\n", "\n")
+    title_m = re.search(r"^# (.+)$", content, re.M)
+    title = title_m.group(1).strip() if title_m else default_title
+    chunks: list[Chunk] = []
+    for m in re.finditer(r"^## (.+?)\n(.*?)(?=^## |\Z)", content, re.M | re.S):
+        body = re.sub(r"^>.*$", "", m.group(2).strip(), flags=re.M).strip()
+        if body:
+            chunks.append(Chunk(title, m.group(1).strip(), body, name))
+    if not chunks:  # texto sin secciones: bloques de ~700 caracteres respetando párrafos
+        text = re.sub(r"^# .+$", "", content, flags=re.M).strip()
+        block, n = "", 1
+        for para in re.split(r"\n\s*\n", text):
+            if block and len(block) + len(para) > 700:
+                chunks.append(Chunk(title, f"Parte {n}", block.strip(), name))
+                block, n = "", n + 1
+            block += para.strip() + "\n\n"
+        if block.strip():
+            chunks.append(Chunk(title, f"Parte {n}", block.strip(), name))
+    return chunks
+
+
 def load_markdown(folder: Path) -> list[Chunk]:
     chunks: list[Chunk] = []
     for path in sorted(folder.glob("*.md")):
-        content = path.read_text("utf-8")
-        title_m = re.search(r"^# (.+)$", content, re.M)
-        title = title_m.group(1).strip() if title_m else path.stem
-        for m in re.finditer(r"^## (.+?)\n(.*?)(?=^## |\Z)", content, re.M | re.S):
-            body = m.group(2).strip()
-            body = re.sub(r"^>.*$", "", body, flags=re.M).strip()
-            if body:
-                chunks.append(Chunk(title, m.group(1).strip(), body, path.name))
+        chunks += parse_markdown(path.read_text("utf-8"), path.stem, path.name)
     return chunks
 
 
 class Retriever:
-    def __init__(self, folder: Path):
-        self.chunks = load_markdown(folder)
+    def __init__(self, folder: Path | None = None, chunks: list[Chunk] | None = None):
+        self.chunks = (chunks or []) + (load_markdown(folder) if folder else [])
         if not self.chunks:
-            raise ValueError(f"Sin documentos en {folder}")
+            raise ValueError("Sin documentos")
         # Palabras (peso 0.75) + caracteres (0.25): los caracteres toleran faltas de ortografía,
         # pero solos dan puntajes altos a textos sin relación.
         self.words = TfidfVectorizer(preprocessor=normalize, ngram_range=(1, 2), sublinear_tf=True,
@@ -74,6 +90,9 @@ class Retriever:
         scores = 0.75 * w + 0.25 * c
         order = np.argsort(-scores)[:k]
         return [(self.chunks[i], float(scores[i])) for i in order]
+
+    def knows(self, term: str) -> bool:
+        return normalize(term)[:5] in self.stems
 
     def unknown_terms(self, query: str, min_len: int = 6) -> list[str]:
         """Palabras importantes de la pregunta que no aparecen en ningún documento (p. ej. "comedor")."""
