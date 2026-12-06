@@ -1,6 +1,0 @@
--c requirements.lock
--r requirements.in
-pytest>=9,<10
-ruff>=0.14,<1
-bandit>=1.8,<2
-pip-audit>=2.9,<3
