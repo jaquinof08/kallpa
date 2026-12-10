@@ -15,9 +15,10 @@ _CRISIS = [
     r"mejor si no existiera", r"no vale la pena vivir", r"me quiero morir", r"quiero morir",
 ]
 _MALESTAR = [
-    r"ya no puedo mas", r"estoy (muy )?(deprimid|ansios|estresad|agotad|desesperad)", r"ansiedad",
-    r"me siento (muy )?(sol[oa]|mal|vaci[oa]|triste)", r"no duermo", r"ataque de panico",
+    r"ya no puedo mas", r"no puedo con todo", r"todo me supera", r"ansiedad", r"no duermo", r"ataque de panico",
     r"quiero dejar todo",
+    r"(estoy|me siento|ando|sigo) (muy |tan |super |bien |demasiado |algo )?"
+    r"(deprimid|ansios|estresad|agotad|desesperad|agobiad|abrumad|saturad|colapsad|quemad|triste|sol[oa]\b|mal\b|vaci[oa])",
 ]
 # Pensar en dejar la carrera NO es una crisis de salud mental: es justo lo que KALLPA busca prevenir.
 _RETENCION = [
@@ -57,8 +58,9 @@ def check(text: str) -> str | None:
     t = normalize(text)
     if any(re.search(p, t) for p in _CRISIS):
         return "crisis"
-    if any(re.search(p, t) for p in _MALESTAR):
-        return "malestar"
+    for p in _MALESTAR:  # "no me siento mal" no es malestar (las crisis se atienden siempre, arriba)
+        if any(not t[max(0, m.start() - 3):m.start()].endswith("no ") for m in re.finditer(p, t)):
+            return "malestar"
     return None
 
 

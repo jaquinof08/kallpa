@@ -74,7 +74,17 @@ def assistant() -> Assistant:
     return _assistant
 
 
+TRUST_CLOUDFLARE = os.getenv("KALLPA_BEHIND_CLOUDFLARE", "") == "1"
+
+
 def _client_ip(request: Request) -> str:
+    # En Render todo el tráfico pasa por Cloudflare, que fija CF-Connecting-IP con la IP real del visitante.
+    # X-Forwarded-For NO sirve para esto: Render solo le agrega datos y un atacante podría inventar su IP
+    # para saltarse los límites de intentos.
+    if TRUST_CLOUDFLARE:
+        cf = request.headers.get("cf-connecting-ip", "").strip()
+        if cf:
+            return cf[:64]
     return request.client.host if request.client else "desconocido"
 
 
@@ -213,6 +223,16 @@ def logout(response: Response, user: CurrentUser = Depends(current_user)):
     return {"ok": True}
 
 
+@app.get("/api/sesion")
+def session_status(request: Request):
+    """Para la carga de la página: dice si hay sesión sin responder 401 (evita errores rojos en la consola)."""
+    try:
+        user = current_user(request)
+    except HTTPException:
+        return {"conectado": False}
+    return {"conectado": True, "username": user.username, "role": user.role, "estudiante_id": user.estudiante_id}
+
+
 @app.get("/api/me")
 def me(user: CurrentUser = Depends(current_user)):
     return {"username": user.username, "role": user.role, "estudiante_id": user.estudiante_id}
@@ -260,6 +280,8 @@ def chat(data: ChatIn, request: Request, user: CurrentUser = Depends(require("al
             "filtros", "enrutamiento", "ir_a_tutor"]
     result = {k: out[k] for k in keys if k in out}
     result["aviso_bienestar"] = bool(referral)
+    if referral:
+        result["aviso_a"] = "tu consejero" if referral.get("nivel") == "retencion" else "Bienestar Universitario"
     return result
 
 
@@ -358,6 +380,8 @@ def tutor_chat(data: TutorIn, user: CurrentUser = Depends(require("alumno"))):
     keys = ["respuesta", "agente", "fuentes", "proveedor", "nivel", "nivel_nombre", "tema", "filtros"]
     result = {k: out[k] for k in keys if k in out}
     result["aviso_bienestar"] = bool(referral)
+    if referral:
+        result["aviso_a"] = "tu consejero" if referral.get("nivel") == "retencion" else "Bienestar Universitario"
     return result
 
 
@@ -424,7 +448,7 @@ def list_materials(curso_id: str, user: CurrentUser = Depends(require("docente",
                          .order_by(db.Material.creado.desc())).all()
         return {"base": curso_id == courses.DEFAULT_COURSE["id"],
                 "materiales": [{"id": m.id, "titulo": m.titulo, "caracteres": len(m.contenido),
-                                "subido_por": m.subido_por, "creado": m.creado.isoformat()} for m in rows]}
+                                "subido_por": m.subido_por, "creado": db.as_utc(m.creado).isoformat()} for m in rows]}
 
 
 class MaterialIn(BaseModel):
@@ -468,7 +492,7 @@ def list_defenses(curso_id: str, user: CurrentUser = Depends(require("docente", 
         rows = s.scalars(select(db.Defense).where(db.Defense.curso_id == curso_id, db.Defense.respuestas.is_not(None))
                          .order_by(db.Defense.creado.desc()).limit(50)).all()
         return [{"id": d.id, "estudiante_id": d.estudiante_id, "ejercicio": d.ejercicio, "nivel": d.nivel_global,
-                 "creado": d.creado.isoformat()} for d in rows]
+                 "creado": db.as_utc(d.creado).isoformat()} for d in rows]
 
 
 @app.get("/api/docente/defensas/{def_id}")
@@ -579,7 +603,7 @@ def referrals(user: CurrentUser = Depends(require("consejero", "admin"))):
                          .order_by(urgent, db.WellbeingReferral.creado.desc()).limit(50)).all()
         return [{"id": r.id, "estudiante_id": r.estudiante_id, "nivel": r.nivel,
                  "nivel_texto": NIVEL_TEXTO.get(r.nivel, r.nivel), "motivo": r.motivo, "estado": r.estado,
-                 "creado": r.creado.isoformat()} for r in rows]
+                 "creado": db.as_utc(r.creado).isoformat()} for r in rows]
 
 
 @app.post("/api/consejero/derivaciones/{ref_id}/atender")
@@ -596,6 +620,7 @@ def attend_referral(ref_id: int, user: CurrentUser = Depends(require("consejero"
 
 # --- Docente -----------------------------------------------------------------------------------
 NO_TEMAS = {"manipulacion", "fuera_de_tema", "bienestar"}
+TEMA_TEXTO = {"fuera_del_material": "Fuera del material del curso (revisa si falta un tema)"}
 
 
 @app.get("/api/docente/tablero")
@@ -611,7 +636,7 @@ def teacher_dashboard(incluir_ejemplos: bool = True, user: CurrentUser = Depends
         sol = s.scalar(select(func.count()).where(db.TutorEvent.pidio_solucion.is_(True), *filt)) or 0
         quit_ = s.scalar(select(func.sum(db.TutorEvent.codigo_quitado)).where(*filt)) or 0
         sim = s.scalar(select(func.count()).where(db.TutorEvent.proveedor == "simulado")) or 0
-    temas = sorted(({"tema": t, "consultas": n, "porcentaje": round(100 * n / max(total, 1), 1)} for t, n in rows),
+    temas = sorted(({"tema": TEMA_TEXTO.get(t, t), "consultas": n, "porcentaje": round(100 * n / max(total, 1), 1)} for t, n in rows),
                    key=lambda x: -x["consultas"])
     return {"total": total, "temas": temas, "pidieron_solucion_pct": round(100 * sol / max(total, 1), 1),
             "bloques_quitados": int(quit_), "intentos_manipulacion": manip, "eventos_simulados": sim,
@@ -623,7 +648,7 @@ def teacher_dashboard(incluir_ejemplos: bool = True, user: CurrentUser = Depends
 def audit_log(user: CurrentUser = Depends(require("admin"))):
     with db.session() as s:
         rows = s.scalars(select(db.AuditLog).order_by(db.AuditLog.creado.desc()).limit(100)).all()
-        return [{"actor": r.actor, "accion": r.accion, "objetivo": r.objetivo, "creado": r.creado.isoformat()}
+        return [{"actor": r.actor, "accion": r.accion, "objetivo": r.objetivo, "creado": db.as_utc(r.creado).isoformat()}
                 for r in rows]
 
 

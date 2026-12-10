@@ -1,6 +1,7 @@
 """Barandas del tutor, en código (no dependen de que el modelo de IA obedezca)."""
 from __future__ import annotations
 
+import ast
 import re
 
 from kallpa.retriever import normalize
@@ -81,6 +82,27 @@ def strip_generic(text: str) -> str:
     return _GENERIC.sub(" ", normalize(text))
 
 
+def syntax_problem(code: str) -> tuple[str, int, str] | None:
+    """Revisa si Python puede LEER el código pegado (solo ast.parse: nunca se ejecuta).
+    Devuelve (tipo de error, número de línea, texto de esa línea) o None si se lee bien."""
+    code = (code or "").strip("\n")
+    if not code.strip() or len(code) > 4000:
+        return None
+    try:
+        ast.parse(code)
+    except (IndentationError, TabError) as e:
+        kind, line = "IndentationError", e.lineno or 1
+    except SyntaxError as e:
+        kind, line = "SyntaxError", e.lineno or 1
+    except (RecursionError, MemoryError, ValueError):
+        return None
+    else:
+        return None
+    lines = code.splitlines()
+    text = lines[line - 1].strip() if 0 < line <= len(lines) else ""
+    return kind, line, text[:80]
+
+
 def error_type(text: str) -> str | None:
     m = ERROR_RE.search(text)
     return m.group(1) if m else None
@@ -132,12 +154,12 @@ def solution_filter(text: str, max_lines: int = MAX_CODE_LINES) -> tuple[str, in
     return "\n".join(out), removed
 
 
-_INLINE = re.compile(r"`([^`\n]{10,})`")
+_INLINE = re.compile(r"`([^`\n]+)`")  # empareja cada código en línea, corto o largo
 _EXPR = re.compile(r"\w+\(.*\)\s*[-+*/%]|[-+*/%]\s*\w+\(|=\s*\w+\(")
 _MODEL_NOTE = "\n_(Quité código que escribió la IA: el tutor no entrega soluciones.)_\n"
 
 
-def strip_model_code(text: str) -> tuple[str, int]:
+def strip_model_code(text: str, allowed: str = "") -> tuple[str, int]:
     """Para texto generado por el modelo: quita TODO bloque de código (de cualquier largo), las rachas de
     líneas de código y las expresiones en línea que resolverían el ejercicio (p. ej. `sum(x) / len(x)`)."""
     removed = 0
@@ -150,8 +172,13 @@ def strip_model_code(text: str) -> tuple[str, int]:
     text = _FENCE.sub(_fence, text)
     text = re.sub(r"```.*", "", text, flags=re.S)  # cerca sin cerrar
 
+    own_lines = {ln.strip() for ln in (allowed or "").splitlines() if ln.strip()}
+
     def _inline(m: re.Match) -> str:
         nonlocal removed
+        snippet = m.group(1).strip()
+        if snippet and (snippet in own_lines or any(snippet in ln for ln in own_lines)):
+            return m.group(0)  # cita una línea que escribió el propio alumno: no es darle la solución
         if _EXPR.search(m.group(1)):
             removed += 1
             return "(expresión omitida)"

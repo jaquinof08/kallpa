@@ -79,7 +79,8 @@ class Assistant:
             return None
         if wellbeing.is_yes(text):
             session.oferta_pendiente = None
-            return {"respuesta": "Listo, ya avisé a Bienestar Universitario. Una persona te contactará esta semana "
+            quien = "a tu consejero" if offer.get("nivel") == "retencion" else "a Bienestar Universitario"
+            return {"respuesta": f"Listo, ya avisé {quien}. Una persona te contactará esta semana "
                                  "por los medios que tiene registrados la universidad. Mientras tanto, aquí sigo "
                                  "para lo que necesites.",
                     "agente": "bienestar", "proveedor": "texto_fijo", "fuentes": [],

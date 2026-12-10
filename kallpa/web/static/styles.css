@@ -117,3 +117,29 @@ select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; f
 .lvl.alta { background: #e3f4ea; color: #1f6b43; } .lvl.media { background: #fff1d6; color: #7a4b00; }
 .lvl.baja { background: #fde6df; color: #9a3a22; }
 .linkbtn { background: none; border: 0; color: var(--teal); padding: 0; text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* --- Revisión con Playwright (diciembre) --- */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.label-like { margin: 12px 0 6px; }
+.filepick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.btnlike { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--teal); color: var(--teal); background: #fff; font-weight: 500; }
+.filepick input:focus-visible + span, .filepick:focus-within .btnlike { outline: 2px solid var(--teal); outline-offset: 2px; }
+.chip.ia { background: #e8eefc; color: #23408e; }
+.swipe-hint { display: none; font-size: 12px; margin: 6px 0 0; }
+@media (max-width: 640px) {
+  .swipe-hint { display: block; }
+  .linkbtn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 6px; }
+  input[type=checkbox] { width: 22px; height: 22px; }
+  label.inline:has(input[type=checkbox]) { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+}
+
+/* Revisión de código «aquí sí, por aquí no» */
+.revision { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.rev { display: grid; grid-template-columns: 34px 16px 1fr; gap: 8px; align-items: baseline; font-size: 14px;
+  padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+.rev.ok { background: #eef8f3; border-color: #cfe9dd; }
+.rev.warn { background: #fff4ea; border-color: #f3d3b8; }
+.rev-line { font-family: Consolas, "Courier New", monospace; font-size: 12px; color: var(--muted); }
+.rev-mark { font-weight: 700; } .rev.ok .rev-mark { color: #1f6b43; } .rev.warn .rev-mark { color: #b4531d; }
+.rev-text p { margin: 0; }

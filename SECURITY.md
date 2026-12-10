@@ -12,7 +12,7 @@
 |---|---|
 | Paquetes maliciosos (como los ataques de 2026 a PyPI) | Dependencias mínimas; versiones fijadas con huella SHA-256; espera de 7 días antes de aceptar versiones nuevas; `pip-audit` y búsqueda de archivos `.pth` en cada subida; sin SDKs de IA (se usa HTTP directo) |
 | GitHub Actions comprometidas | Acciones fijadas por SHA de commit, permisos de solo lectura, sin secretos en CI, `persist-credentials: false` |
-| Robo de contraseñas | scrypt con sal; mensajes de error iguales para usuario inexistente o clave incorrecta; bloqueo de 15 min tras 5 intentos; límite de intentos por IP |
+| Robo de contraseñas | scrypt con sal; mensajes de error iguales para usuario inexistente o clave incorrecta; bloqueo de 15 min tras 5 intentos; límite de intentos por IP (en Render se toma de `CF-Connecting-IP`, que fija Cloudflare, y no de `X-Forwarded-For`, que el visitante puede inventar) |
 | Robo de sesión | Token aleatorio de 256 bits; en la base solo se guarda su hash; cookie `HttpOnly`, `SameSite=Strict` y `Secure` en producción; expira en 8 h |
 | CSRF | Toda escritura exige la cabecera `X-KALLPA` y el mismo origen |
 | XSS | La página nunca usa `innerHTML`; política CSP estricta sin scripts en línea |

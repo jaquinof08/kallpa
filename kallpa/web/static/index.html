@@ -133,7 +133,12 @@
           <p id="dc-base" class="muted hidden">Este curso también usa la guía base de Python de KALLPA.</p>
           <ul id="dc-materiales" class="list small"></ul>
           <label>Título<input id="dc-titulo" maxlength="120" placeholder="Ej.: Semana 5 – Listas"></label>
-          <label>Archivo (.md o .txt)<input id="dc-archivo" type="file" accept=".md,.txt,text/plain,text/markdown"></label>
+          <p class="label-like">Archivo (.md o .txt)</p>
+          <div class="filepick">
+            <label for="dc-archivo" class="btnlike ghost">Elegir archivo</label>
+            <span id="dc-archivo-nombre" class="muted">Ningún archivo elegido</span>
+            <input id="dc-archivo" type="file" accept=".md,.txt,text/plain,text/markdown" class="visually-hidden">
+          </div>
           <button id="dc-subir">Subir material</button>
           <p id="dc-msg" class="muted"></p>
         </div>

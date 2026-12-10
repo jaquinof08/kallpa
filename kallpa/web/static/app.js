@@ -60,7 +60,8 @@ function show(view) {
 
 async function boot() {
   try {
-    const me = await api("/api/me");
+    const me = await api("/api/sesion");
+    if (!me.conectado) throw new Error("sin sesión");
     $("whoami").textContent = `${me.username} · ${me.role}`;
     $("userbox").classList.remove("hidden");
     show(me.role);
@@ -221,12 +222,26 @@ function addBot(r, log = $("chat-log")) {
   const special = r.agente === "bienestar" || r.agente === "retencion";
   const m = el("div", "msg bot" + (special ? " bienestar" : ""));
   renderText(m, r.respuesta);
-  if (r.aviso_bienestar) m.append(el("div", "notice", "✓ Se avisó a Bienestar Universitario."));
+  if (r.aviso_bienestar) m.append(el("div", "notice", `✓ Se avisó a ${r.aviso_a || "Bienestar Universitario"}.`));
+  if (r.revision && r.revision.length) {
+    // «Aquí sí, por aquí no»: revisión exacta del código, línea por línea (hecha sin ejecutarlo).
+    const box = el("ul", "revision");
+    box.setAttribute("aria-label", "Revisión de tu código");
+    r.revision.forEach((f) => {
+      const li = el("li", "rev " + (f.tipo === "bien" ? "ok" : "warn"));
+      li.append(el("span", "rev-line", "L" + f.linea), el("span", "rev-mark", f.tipo === "bien" ? "✓" : "→"));
+      const txt = el("span", "rev-text"); renderText(txt, f.texto); li.append(txt);
+      box.append(li);
+    });
+    m.append(box);
+  }
   if (r.ir_a_tutor) { const b = el("button", "ghost", "Ir al Tutor de Programación"); b.addEventListener("click", () => showTab("tutor")); m.append(b); }
   const meta = el("div", "meta");
-  (r.fuentes || []).forEach((f) => meta.append(el("span", "chip", f)));
+  (r.fuentes || []).forEach((f) => meta.append(el("span", "chip", "Fuente: " + f.replace(/^\[|\]$/g, ""))));
   if (r.nivel_nombre) meta.append(el("span", "chip level", "ayuda: " + (LEVEL_NAME[r.nivel_nombre] || r.nivel_nombre)));
-  if (r.proveedor) meta.append(el("span", "chip", "vía " + r.proveedor.replace("_", " ")));
+  // Transparencia (Ley 31814): se avisa cuando responde una IA; si no, es un texto revisado por la universidad.
+  if (r.proveedor === "groq" || r.proveedor === "ollama") meta.append(el("span", "chip ia", "Respuesta generada con IA"));
+  else if (r.proveedor) meta.append(el("span", "chip", "Respuesta automática revisada"));
   if (r.filtros && r.filtros.codigo_quitado) meta.append(el("span", "chip level", "código quitado por seguridad"));
   if (meta.childElementCount) m.append(meta);
   log.append(m);
@@ -441,8 +456,8 @@ $("dc-subir").addEventListener("click", async () => {
   try {
     const contenido = await f.text();
     const r = await api("/api/docente/materiales", { method: "POST", body: { curso_id: $("dc-curso").value, titulo, contenido } });
-    $("dc-msg").textContent = `✓ Material subido (${r.secciones} secciones). El tutor ya lo usa.`;
-    $("dc-titulo").value = ""; $("dc-archivo").value = "";
+    $("dc-msg").textContent = `✓ Material subido (${r.secciones} ${r.secciones === 1 ? "sección" : "secciones"}). El tutor ya lo usa.`;
+    $("dc-titulo").value = ""; $("dc-archivo").value = ""; $("dc-archivo-nombre").textContent = "Ningún archivo elegido";
     loadTeacherCourse();
   } catch (e) { $("dc-msg").textContent = e.message; }
 });
@@ -486,7 +501,7 @@ async function loadAdmin() {
         .forEach((x) => tr.append(el("td", "", x)));
       t.append(tr);
     });
-    const wrap = el("div", "table-wrap"); wrap.append(t);
+    const wrap = el("div", "table-wrap"); wrap.append(t, el("p", "swipe-hint muted", "Desliza la tabla hacia los lados para ver todo →"));
     const box = $("ad-eval"); box.replaceChildren(wrap);
     const a = ev.apoyos;
     box.append(el("p", "", `Con el mismo presupuesto, KALLPA retiene unos ${Math.round(a.kallpa)} alumnos (esperados) vs. ${Math.round(a.por_riesgo)} atendiendo primero a los de mayor riesgo y ${Math.round(a.al_azar)} al azar.`));
@@ -502,3 +517,8 @@ async function loadAdmin() {
 }
 
 boot();
+
+$("dc-archivo").addEventListener("change", () => {
+  const f = $("dc-archivo").files[0];
+  $("dc-archivo-nombre").textContent = f ? f.name : "Ningún archivo elegido";
+});
