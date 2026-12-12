@@ -16,11 +16,17 @@ pytestmark = pytest.mark.skipif(not PG_URL, reason="sin KALLPA_TEST_PG_URL")
 @pytest.fixture()
 def pg(trained):
     from kallpa import db
+    previo = (db._engine, db._Session)          # la base que usan las demás pruebas (SQLite)
     engine = db.init(PG_URL)
     db.Base.metadata.drop_all(engine)
     db.Base.metadata.create_all(engine)
-    yield db
-    db.Base.metadata.drop_all(engine)
+    try:
+        yield db
+    finally:
+        db.Base.metadata.drop_all(engine)
+        engine.dispose()
+        # Devolver la conexión anterior: si no, las pruebas siguientes quedan apuntando a un Postgres vacío.
+        db._engine, db._Session = previo
 
 
 def test_carga_inicial_en_postgres(pg):
