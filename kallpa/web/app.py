@@ -31,6 +31,7 @@ from kallpa.web.security import (
     SECURITY_HEADERS,
     RateLimiter,
     dummy_verify,
+    hash_password,
     new_token,
     token_hash,
     verify_password,
@@ -159,6 +160,7 @@ class CurrentUser(BaseModel):
     role: str
     estudiante_id: str | None
     token_hash: str
+    debe_cambiar: bool = False
 
 
 def current_user(request: Request) -> CurrentUser:
@@ -173,11 +175,14 @@ def current_user(request: Request) -> CurrentUser:
         u = s.get(db.User, sess.user_id)
         if u is None:
             raise HTTPException(401, "Inicia sesión.")
-        return CurrentUser(id=u.id, username=u.username, role=u.role, estudiante_id=u.estudiante_id, token_hash=th)
+        return CurrentUser(id=u.id, username=u.username, role=u.role, estudiante_id=u.estudiante_id, token_hash=th,
+                           debe_cambiar=bool(u.debe_cambiar_clave))
 
 
 def require(*roles: str):
     def dep(user: CurrentUser = Depends(current_user)) -> CurrentUser:
+        if user.debe_cambiar:  # con clave temporal solo se puede crear la contraseña propia
+            raise HTTPException(403, "Primero crea tu contraseña.")
         if user.role not in roles:
             raise HTTPException(403, "No tienes permiso para esto.")
         return user
@@ -209,6 +214,8 @@ def login(data: LoginIn, request: Request, response: Response):
                 db.audit(s, u.username, "cuenta_bloqueada")
             s.commit()
             raise HTTPException(401, "Usuario o contraseña incorrectos.")
+        if u.debe_cambiar_clave and u.clave_temporal_vence and db.as_utc(u.clave_temporal_vence) < now:
+            raise HTTPException(401, "Tu clave temporal venció. Pide al administrador una nueva.")
         u.failed_logins, u.locked_until = 0, None
         s.query(db.AuthSession).filter(db.AuthSession.expires_at < now).delete()
         token, th = new_token()
@@ -217,7 +224,32 @@ def login(data: LoginIn, request: Request, response: Response):
         s.commit()
         response.set_cookie(COOKIE, token, max_age=SESSION_HOURS * 3600, httponly=True, samesite="strict",
                             secure=settings.is_prod, path="/")
-        return {"username": u.username, "role": u.role}
+        return {"username": u.username, "role": u.role, "debe_cambiar": bool(u.debe_cambiar_clave)}
+
+
+class ClaveIn(BaseModel):
+    actual: str = Field(min_length=1, max_length=200)
+    nueva: str = Field(min_length=12, max_length=200)
+
+
+@app.post("/api/cambiar-clave")
+def change_password(data: ClaveIn, user: CurrentUser = Depends(current_user)):
+    if data.nueva == data.actual:
+        raise HTTPException(422, "La contraseña nueva debe ser distinta de la temporal.")
+    if user.username.lower() in data.nueva.lower():
+        raise HTTPException(422, "La contraseña no debe contener tu usuario.")
+    with db.session() as s:
+        u = s.get(db.User, user.id)
+        if not verify_password(data.actual, u.password_hash):
+            raise HTTPException(401, "La contraseña actual no es correcta.")
+        u.password_hash = hash_password(data.nueva)
+        u.debe_cambiar_clave, u.clave_temporal_vence = False, None
+        # Se cierran las demás sesiones abiertas con la clave anterior.
+        s.query(db.AuthSession).filter(db.AuthSession.user_id == u.id,
+                                       db.AuthSession.token_hash != user.token_hash).delete()
+        db.audit(s, u.username, "cambiar_clave")
+        s.commit()
+    return {"ok": True}
 
 
 @app.post("/api/logout")
@@ -246,7 +278,7 @@ def session_status(request: Request):
     chain = settings.provider_chain()
     ia = ("groq" in chain and bool(settings.groq_api_key)) or "ollama" in chain
     return {"conectado": True, "username": user.username, "role": user.role, "estudiante_id": user.estudiante_id,
-            "ia": ia}
+            "ia": ia, "debe_cambiar": user.debe_cambiar}
 
 
 @app.get("/api/me")
@@ -685,6 +717,57 @@ def evaluation(user: CurrentUser = Depends(require("admin", "consejero", "docent
         return {"disponible": False, "mensaje": "Aún no hay evaluación. Ejecuta: python -m kallpa.cli evaluate"}
     import json
     return {"disponible": True, **json.loads(path.read_text("utf-8"))}
+
+
+# --- Usuarios (admin) --------------------------------------------------------------------------
+class NuevoUsuarioIn(BaseModel):
+    username: str = Field(min_length=3, max_length=40)
+    role: Literal["alumno", "consejero", "docente", "admin"]
+    carrera: str | None = Field(default=None, max_length=60)
+
+
+@app.get("/api/admin/usuarios")
+def list_users(user: CurrentUser = Depends(require("admin"))):
+    from kallpa.data.synth import CARRERAS
+    now = datetime.now(UTC)
+    with db.session() as s:
+        rows = s.scalars(select(db.User).order_by(db.User.id.desc()).limit(300)).all()
+        out = [{"username": u.username, "role": u.role, "estudiante_id": u.estudiante_id,
+                "estado": ("bloqueada" if u.locked_until and db.as_utc(u.locked_until) > now else
+                           "clave vencida" if u.debe_cambiar_clave and u.clave_temporal_vence
+                           and db.as_utc(u.clave_temporal_vence) < now else
+                           "debe crear su contraseña" if u.debe_cambiar_clave else "activa")} for u in rows]
+    return {"usuarios": out, "carreras": sorted(CARRERAS)}
+
+
+@app.post("/api/admin/usuarios")
+def create_user(data: NuevoUsuarioIn, user: CurrentUser = Depends(require("admin"))):
+    from kallpa import accounts
+    with db.session() as s:
+        try:
+            u, clave = accounts.create_account(s, user.username, data.username, data.role, data.carrera)
+        except LookupError as e:
+            raise HTTPException(409, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        s.commit()
+        out = {"username": u.username, "role": u.role, "estudiante_id": u.estudiante_id}
+    # La clave temporal se muestra UNA sola vez y nunca se guarda en claro ni en la auditoría.
+    return {**out, "clave_temporal": clave, "vence_horas": accounts.TEMP_HOURS}
+
+
+@app.post("/api/admin/usuarios/{username}/restablecer")
+def reset_user(username: Annotated[str, Field(max_length=40)], user: CurrentUser = Depends(require("admin"))):
+    from kallpa import accounts
+    if username == user.username:
+        raise HTTPException(422, "Para tu propia cuenta usa «Cambiar mi contraseña».")
+    with db.session() as s:
+        try:
+            clave = accounts.reset_password(s, user.username, username)
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from None
+        s.commit()
+    return {"username": username, "clave_temporal": clave, "vence_horas": accounts.TEMP_HOURS}
 
 
 # --- Páginas -----------------------------------------------------------------------------------

@@ -82,6 +82,7 @@ const pctTxt = (x) => (x === null || x === undefined ? "—" : (100 * x).toFixed
 const I = {  // íconos de trazo (18×18)
   home: ["M2 8l7-5 7 5v8H2z"], code: ["M6 5L2 9l4 4", "M12 5l4 4-4 4"], talk: ["M3 3h12v9H8l-4 3v-3H3z"],
   list: ["M3 4h12", "M3 9h12", "M3 14h8"], book: ["M3 3h5a2 2 0 012 2v10a2 2 0 00-2-2H3z", "M15 3h-5"],
+  users: ["M6.5 8.5a3 3 0 100-6 3 3 0 000 6z", "M1.5 15.5c.6-2.8 2.6-4.5 5-4.5s4.4 1.7 5 4.5", "M12 3a2.5 2.5 0 010 5", "M13.5 11c1.5.5 2.6 2 3 4"],
   chart: ["M3 15V9", "M8 15V5", "M13 15V2"], shield: ["M9 2l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V4z"], clock: ["M9 2.5a6.5 6.5 0 110 13 6.5 6.5 0 010-13z", "M9 5v4l3 2"],
 };
 const NAV = {  // [sección, nombre, ícono, nombre corto para la barra inferior del celular]
@@ -90,10 +91,10 @@ const NAV = {  // [sección, nombre, ícono, nombre corto para la barra inferior
   consejero: { label: "Consejería", items: [["casos", "Casos y apoyos", I.list, "Casos"]] },
   docente: { label: "Docente", items: [["curso", "Mi curso", I.book, "Curso"], ["tablero", "Tablero del curso", I.chart, "Tablero"]] },
   admin: { label: "Administración", items: [["eval", "Evaluación", I.chart, "Evaluación"], ["sistema", "Estado del sistema", I.clock, "Sistema"],
-    ["audit", "Auditoría", I.shield, "Auditoría"], ["casos", "Casos y apoyos", I.list, "Casos"]] },
+    ["audit", "Auditoría", I.shield, "Auditoría"], ["usuarios", "Usuarios", I.users, "Usuarios"], ["casos", "Casos y apoyos", I.list, "Casos"]] },
 };
 const ROLE_NAME = { alumno: "Alumno", consejero: "Consejería · Ingeniería", docente: "Docente", admin: "Administración" };
-const SHORTCUT = { uni: "G U", tutor: "G T", defensa: "⌘D", casos: "G C", curso: "G M", tablero: "G B", eval: "G E", sistema: "G S", audit: "G A" };
+const SHORTCUT = { usuarios: "G P", uni: "G U", tutor: "G T", defensa: "⌘D", casos: "G C", curso: "G M", tablero: "G B", eval: "G E", sistema: "G S", audit: "G A" };
 const FOOT = { alumno: "El tutor nunca te da la solución completa: te guía hasta que la encuentres.",
   consejero: "Cada decisión queda registrada en la auditoría.", docente: "Solo ves datos agregados de tu curso.",
   admin: "Los alumnos aparecen con un código, nunca con su nombre." };
@@ -137,10 +138,18 @@ async function boot() {
   let me;
   try { me = await api("/api/sesion"); } catch (_) { me = { conectado: false }; }
   if (!me.conectado) {
-    $("app").classList.add("hidden"); $("view-login").classList.remove("hidden");
+    $("app").classList.add("hidden"); $("view-clave").classList.add("hidden"); $("view-login").classList.remove("hidden");
     document.title = "KALLPA · Universidad Autónoma del Perú";
     return;
   }
+  if (me.debe_cambiar) {   // clave temporal: primero crea su contraseña, nada más
+    state.role = null; state.user = me;
+    $("view-login").classList.add("hidden"); $("app").classList.add("hidden"); $("view-clave").classList.remove("hidden");
+    document.title = "Crea tu contraseña · KALLPA";
+    $("ck-actual").focus(); checkRules();
+    return;
+  }
+  $("view-clave").classList.add("hidden");
   state.role = me.role; state.user = me; state.loaded.clear();
   $("view-login").classList.add("hidden"); $("app").classList.remove("hidden");
   $("crumb-role").textContent = ROLE_NAME[me.role] || me.role;
@@ -180,6 +189,32 @@ $("logout").addEventListener("click", () => busy($("logout"), async () => {
   ["chat-log", "tutor-log", "cs-cases"].forEach((id) => $(id).replaceChildren());
   tutorState.step = 0; renderLadder(0); $("lg-pass").value = "";
   history.replaceState(null, "", "/");
+  await boot();
+}));
+
+// ================================== Primera entrada ==================================
+function checkRules() {
+  const n = $("ck-nueva").value; const user = (state.user && state.user.username) || "";
+  const ok = { len: n.length >= 12, same: n.length > 0 && n === $("ck-repite").value, user: n.length > 0 && !n.toLowerCase().includes(user.toLowerCase()) };
+  document.querySelectorAll("#ck-reglas li").forEach((li) => li.classList.toggle("ok", ok[li.dataset.rule]));
+  return ok.len && ok.same && ok.user;
+}
+["ck-nueva", "ck-repite"].forEach((id) => $(id).addEventListener("input", checkRules));
+$("clave-form").addEventListener("submit", (ev) => {
+  ev.preventDefault(); $("ck-error").textContent = "";
+  if (!checkRules()) { $("ck-error").textContent = "Revisa las tres condiciones de la contraseña."; return; }
+  busy($("ck-submit"), async () => {
+    try {
+      await api("/api/cambiar-clave", { method: "POST", body: { actual: $("ck-actual").value, nueva: $("ck-nueva").value } });
+      ["ck-actual", "ck-nueva", "ck-repite"].forEach((id) => { $(id).value = ""; });
+      toast("Contraseña guardada. ¡Bienvenido a KALLPA!");
+      await boot();
+    } catch (e) { $("ck-error").textContent = e.message; }
+  });
+});
+$("ck-salir").addEventListener("click", () => busy($("ck-salir"), async () => {
+  try { await api("/api/logout", { method: "POST" }); } catch (_) { /* ya cerrada */ }
+  ["ck-actual", "ck-nueva", "ck-repite"].forEach((id) => { $(id).value = ""; });
   await boot();
 }));
 
@@ -814,6 +849,58 @@ async function loadAudit() {
   });
 }
 
+// ---- Usuarios ----
+const ROL_TXT = { alumno: "Alumno", docente: "Docente", consejero: "Consejero", admin: "Admin" };
+async function loadUsuarios() {
+  const r = await api("/api/admin/usuarios");
+  const sel = $("usu-carrera");
+  if (!sel.childElementCount) sel.replaceChildren(...r.carreras.map((c) => { const o = el("option", "", c); o.value = c; return o; }));
+  const ul = $("usu-lista"); ul.replaceChildren();
+  r.usuarios.forEach((u) => {
+    const li = el("li");
+    li.append(el("span", "mono small", u.username), el("span", "urow-role", ROL_TXT[u.role] + (u.estudiante_id ? " · " + u.estudiante_id : "")), el("span", "grow"));
+    const cls = u.estado === "activa" ? "" : u.estado === "debe crear su contraseña" ? " pend" : " bad";
+    li.append(el("span", "urow-state" + cls, u.estado));
+    if (state.user && u.username !== state.user.username) {
+      const b = el("button", "linkbtn", "Nueva clave"); b.type = "button"; b.setAttribute("aria-label", `Nueva clave temporal para ${u.username}`);
+      b.addEventListener("click", () => {
+        if (!b.dataset.confirm) { b.dataset.confirm = "1"; b.textContent = "¿Seguro?"; return; }
+        busy(b, async () => {
+          try { const x = await api(`/api/admin/usuarios/${encodeURIComponent(u.username)}/restablecer`, { method: "POST" }); showTemp(x, "Clave nueva"); await loadUsuarios(); }
+          catch (e) { toast(e.message); }
+        });
+      });
+      li.append(b);
+    }
+    ul.append(li);
+  });
+}
+function showTemp(x, title) {
+  const box = $("usu-clave"); box.replaceChildren(); box.classList.remove("hidden");
+  box.append(el("p", "kicker", title), el("p", "tc-user", `${x.username}${x.estudiante_id ? " · " + x.estudiante_id : ""}`));
+  const row = el("div", "tc-pass"); const code = el("code", "", x.clave_temporal);
+  const copy = el("button", "btn btn-ghost btn-sm", "Copiar"); copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(x.clave_temporal); toast("Clave copiada."); }
+    catch (_) { const rg = document.createRange(); rg.selectNodeContents(code); const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(rg); toast("Selecciónala y cópiala con Ctrl+C."); }
+  });
+  row.append(code, copy); box.append(row);
+  box.append(el("p", "small", `Se muestra una sola vez. Dásela en persona o por un mensaje privado: vence en ${x.vence_horas} h y al entrar deberá crear su propia contraseña.`));
+}
+$("usu-rol").addEventListener("change", () => $("usu-carrera-wrap").classList.toggle("hidden", $("usu-rol").value !== "alumno"));
+$("usu-user").addEventListener("input", (e) => { const v = e.target.value.toLowerCase().replace(/[^a-z0-9_.-]/g, ""); if (v !== e.target.value) e.target.value = v; });
+$("usu-form").addEventListener("submit", (ev) => {
+  ev.preventDefault(); $("usu-error").textContent = "";
+  busy($("usu-crear"), async () => {
+    try {
+      const body = { username: $("usu-user").value.trim(), role: $("usu-rol").value };
+      if (body.role === "alumno") body.carrera = $("usu-carrera").value;
+      const x = await api("/api/admin/usuarios", { method: "POST", body });
+      showTemp(x, "Cuenta creada"); $("usu-user").value = ""; await loadUsuarios();
+    } catch (e) { $("usu-error").textContent = e.message; }
+  });
+});
+
 async function loadSistema() {
   const h = await api("/api/admin/salud");
   const calls = Object.values(h.ia.llamadas || {}).reduce((a, x) => a + x.llamadas, 0);
@@ -836,7 +923,7 @@ async function loadSistema() {
 $("sis-refresh").addEventListener("click", () => busy($("sis-refresh"), () => loadSistema().catch((e) => toast(e.message))));
 
 const LOADERS = { uni: loadUni, tutor: loadTutor, defensa: loadDefensa, casos: () => loadCases("propuesto"),
-  curso: loadCurso, tablero: loadTablero, eval: loadEval, audit: loadAudit, sistema: loadSistema };
+  curso: loadCurso, tablero: loadTablero, eval: loadEval, audit: loadAudit, sistema: loadSistema, usuarios: loadUsuarios };
 
 // ================================== Paleta ⌘K ==================================
 // Un solo lugar para ir a cualquier sección o preguntarle al tutor, sin soltar el teclado (Raycast).

@@ -424,6 +424,25 @@ tr.best td { color: var(--ink); } tr.best td:first-child { color: var(--cu); fon
 .timeline time { font: 400 12.5px/1.5 var(--mono); color: var(--muted); }
 .timeline .act b { font-weight: 600; } .timeline .act span { color: var(--muted); }
 
+/* ---------- Cuentas y primera entrada ---------- */
+.first-login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.first-login .login-card { width: min(440px, 100%); }
+.lc-title { font: 600 22px/1.2 var(--sans); letter-spacing: -.02em; }
+.pw-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; color: var(--muted); }
+.pw-rules li::before { content: "○"; display: inline-block; width: 18px; color: var(--faint); }
+.pw-rules li.ok { color: var(--ok-ink); } .pw-rules li.ok::before { content: "✓"; color: var(--ok); }
+.grid-2.tight { gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.usu-form { margin-top: 12px; }
+.temp-card { margin-top: 16px; padding: 16px; border-radius: 12px; border: 1px solid var(--cu-line); background: rgba(227, 137, 90, .06); animation: msg-in 260ms var(--ease) both; }
+.temp-card .tc-user { font: 500 13px/1.4 var(--mono); color: var(--muted); }
+.temp-card .tc-pass { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+.temp-card code { font-size: 17px; padding: 8px 12px; background: var(--s0); border-color: var(--line-3); letter-spacing: .02em; user-select: all; }
+.urow-role { font: 500 12px/1 var(--mono); color: var(--muted); }
+.urow-state { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); }
+.urow-state.pend { color: var(--warn); border-color: var(--warn-line); background: var(--warn-bg); }
+.urow-state.bad { color: var(--bad-ink); border-color: var(--bad-line); background: var(--bad-bg); }
+.list li .grow { flex: 1; }
+
 /* ---------- Paleta de comandos ---------- */
 .palette { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .55); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
 .pal-box { width: min(640px, 92vw); background: var(--s1); border: 1px solid var(--line-3); border-radius: 14px; overflow: hidden;

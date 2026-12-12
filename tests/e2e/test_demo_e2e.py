@@ -256,6 +256,36 @@ def test_admin_evaluacion_y_auditoria(browser, problems):
     assert not problems
 
 
+def test_admin_crea_alumno_y_primera_entrada(browser, problems):
+    """El admin crea un alumno nuevo; la persona entra con la clave temporal y debe crear la suya."""
+    import secrets
+    user = "e2e" + secrets.token_hex(3)
+    page = _page(browser, problems)
+    _login(page, "admin1")
+    page.click('#rail [data-go="usuarios"]')
+    page.wait_for_selector("#usu-lista li")
+    page.fill("#usu-user", user)
+    page.click("#usu-crear")
+    page.wait_for_selector("#usu-clave:not(.hidden) code")
+    temp = page.inner_text("#usu-clave code").strip()
+    assert temp.startswith("Kallpa-") and user in page.inner_text("#usu-lista")
+    page.click("#logout")
+    page.wait_for_selector("#view-login:not(.hidden)")
+    page.fill("#lg-user", user)
+    page.fill("#lg-pass", temp)
+    page.click("#lg-submit")
+    page.wait_for_selector("#view-clave:not(.hidden)")
+    assert page.is_hidden("#app")
+    page.fill("#ck-actual", temp)
+    page.fill("#ck-nueva", "Mi-clave-propia-2026")
+    page.fill("#ck-repite", "Mi-clave-propia-2026")
+    assert page.locator("#ck-reglas li.ok").count() == 3
+    page.click("#ck-submit")
+    page.wait_for_selector("#sec-uni:not(.hidden)")
+    assert "ciclo 1" in page.inner_text("#al-info")
+    assert not problems
+
+
 def test_accesibilidad_basica(browser, problems):
     """Cada control tiene nombre accesible, cada campo su etiqueta y los títulos no saltan niveles."""
     page = _page(browser, problems)
@@ -283,7 +313,7 @@ def test_accesibilidad_basica(browser, problems):
 
 
 @pytest.mark.parametrize("user,secs", [("alumno1", ["uni", "tutor", "defensa"]), ("consejero1", ["casos"]),
-                                       ("docente1", ["curso", "tablero"]), ("admin1", ["eval", "audit"])])
+                                       ("docente1", ["curso", "tablero"]), ("admin1", ["eval", "audit", "usuarios"])])
 def test_celular_menu_inferior_y_sin_desborde(browser, problems, user, secs):
     page = _page(browser, problems, PHONE)
     page.goto(BASE)

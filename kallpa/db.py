@@ -47,6 +47,9 @@ class User(Base):
     estudiante_id: Mapped[str | None] = mapped_column(String(20), nullable=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Cuenta creada por el admin: entra con una clave temporal y debe crear la suya antes de usar KALLPA.
+    debe_cambiar_clave: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    clave_temporal_vence: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuthSession(Base):
