@@ -63,7 +63,7 @@ def get_tutor(curso_id: str) -> Tutor | None:
     folder = GUIDE_DIR if curso_id == DEFAULT_COURSE["id"] else None  # guía base del curso de ejemplo
     if not chunks and folder is None:
         return None
-    tutor = Tutor(Retriever(folder=folder, chunks=chunks))
+    tutor = Tutor(Retriever(folder=folder, chunks=chunks), syllabus=None if folder else {})
     with _lock:
         _cache[curso_id] = (version, tutor)
     return tutor

@@ -18,3 +18,7 @@ reports/*
 !reports/.gitkeep
 *.db
 *.sqlite3
+# Datos públicos grandes o sin licencia de redistribución: se quedan en tu PC (solo se suben resultados)
+datos/oulad/
+datos/socratic/
+datos/predict+students+dropout+and+academic+success/

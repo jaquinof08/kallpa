@@ -49,7 +49,8 @@ Cuentas demo: `alumno1`, `alumno2`, `alumno3`, `consejero1`, `docente1`, `admin1
 | `python -m kallpa.cli evaluate` | Compara KALLPA con EduAgent y evalúa el tutor con 50 mensajes trampa |
 | `python -m kallpa.cli compare-models` | Mismo tutor con Groq (grande), Ollama (pequeño) y sin IA |
 | `python -m kallpa.cli check` | Revisa tu configuración sin mostrar secretos |
-| `python -m pytest` | Corre las pruebas automáticas (más de 110) |
+| `python -m pytest` | Corre las pruebas automáticas (más de 150) |
+| `KALLPA_E2E_URL=http://127.0.0.1:8000 KALLPA_E2E_PASSWORD=... pytest tests/e2e` | Prueba la página en un navegador real (requiere `pip install -r requirements-e2e.lock` y `playwright install chromium`) |
 
 ### Cómo trabajamos en grupo
 1. Antes de empezar: `git pull`.

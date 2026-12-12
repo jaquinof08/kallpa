@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
 import threading
+import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -18,9 +20,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import case, func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from kallpa import db
+from kallpa import db, llm
 from kallpa.chat.service import Assistant, ChatSession
 from kallpa.config import REPORTS, get_settings
+from kallpa.support.allocate import Budget
 from kallpa.support.catalog import CATALOG
 from kallpa.tutor import courses, defense, guards
 from kallpa.tutor.tutor import TutorSession
@@ -39,6 +42,9 @@ COOKIE = "kallpa_sesion"
 SESSION_HOURS = 8
 MAX_BODY = 64 * 1024
 LOGIN_RATE = int(os.getenv("KALLPA_LOGIN_RATE", "8"))  # intentos de login por minuto por IP
+# Peticiones por minuto por IP. Un laboratorio entero puede salir por una sola IP (NAT de la universidad),
+# así que el tope es holgado; los límites finos van por usuario (chat, defensa) y por cuenta (bloqueo).
+GLOBAL_RATE = int(os.getenv("KALLPA_GLOBAL_RATE", "900"))
 settings = get_settings()
 
 @asynccontextmanager
@@ -106,9 +112,16 @@ async def security_middleware(request: Request, call_next):
         if origin and origin.split("://", 1)[-1].split("/")[0] != request.headers.get("host", ""):
             return JSONResponse({"detail": "Origen no permitido."}, status_code=403)
     # 3) Límite general por IP
-    if not limiter.allow(f"global:{_client_ip(request)}", 240, 60):
+    if not limiter.allow(f"global:{_client_ip(request)}", GLOBAL_RATE, 60):
         return JSONResponse({"detail": "Demasiadas solicitudes. Intenta en un minuto."}, status_code=429)
+    # 4) Identificador de petición: une la respuesta del navegador con la línea del registro (sin datos personales).
+    rid = secrets.token_hex(6)
+    t0 = time.perf_counter()
     response = await call_next(request)
+    ms = (time.perf_counter() - t0) * 1000
+    response.headers["X-Request-ID"] = rid
+    if request.url.path.startswith("/api/"):
+        log.info("req=%s %s %s -> %s %.0fms", rid, request.method, request.url.path, response.status_code, ms)
     for k, v in SECURITY_HEADERS.items():
         response.headers.setdefault(k, v)
     if settings.is_prod:
@@ -230,7 +243,10 @@ def session_status(request: Request):
         user = current_user(request)
     except HTTPException:
         return {"conectado": False}
-    return {"conectado": True, "username": user.username, "role": user.role, "estudiante_id": user.estudiante_id}
+    chain = settings.provider_chain()
+    ia = ("groq" in chain and bool(settings.groq_api_key)) or "ollama" in chain
+    return {"conectado": True, "username": user.username, "role": user.role, "estudiante_id": user.estudiante_id,
+            "ia": ia}
 
 
 @app.get("/api/me")
@@ -377,7 +393,8 @@ def tutor_chat(data: TutorIn, user: CurrentUser = Depends(require("alumno"))):
                                 codigo_quitado=int(out.get("filtros", {}).get("codigo_quitado", 0)),
                                 pidio_solucion=guards.asks_solution(data.mensaje)))
         s.commit()
-    keys = ["respuesta", "agente", "fuentes", "proveedor", "nivel", "nivel_nombre", "tema", "filtros"]
+    keys = ["respuesta", "agente", "fuentes", "proveedor", "nivel", "nivel_nombre", "paso", "silabo", "tema", "filtros",
+            "revision"]
     result = {k: out[k] for k in keys if k in out}
     result["aviso_bienestar"] = bool(referral)
     if referral:
@@ -405,7 +422,9 @@ def defense_start(data: DefenseStart, user: CurrentUser = Depends(require("alumn
         s.add(d)
         db.audit(s, user.username, "defensa_iniciada", user.estudiante_id, {"curso": data.curso_id})
         s.commit()
-        return {"id": d.id, "preguntas": preguntas, "proveedor": provider}
+        tipos = defense.plan(defense.analyze(data.codigo))
+        return {"id": d.id, "preguntas": preguntas, "proveedor": provider, "tipos": tipos,
+                "tipos_texto": [defense.TIPOS[x] for x in tipos]}
 
 
 class DefenseAnswers(BaseModel):
@@ -429,7 +448,8 @@ def defense_answer(def_id: int, data: DefenseAnswers, user: CurrentUser = Depend
         d.proveedor = (d.proveedor if provider == "offline" else provider)[:20]
         db.audit(s, user.username, "defensa_respondida", user.estudiante_id, {"nivel": overall})
         s.commit()
-    return {"evaluacion": evaluation, "nivel_global": overall}
+    estado, mensaje = defense.verdict(evaluation, overall, defense.plan(defense.analyze(code)))
+    return {"evaluacion": evaluation, "nivel_global": overall, "estado": estado, "mensaje": mensaje}
 
 
 # --- Docente: material del curso y defensas -------------------------------------------------------
@@ -532,6 +552,11 @@ def _summary(s) -> dict:
                                                       db.Case.apoyo == "recordatorio")) or 0
     resumen = {e: {"casos": n, "soles": round(t or 0, 2)} for e, n, t in totals}
     resumen["recordatorios_por_aprobar"] = pending_rec
+    # Presupuesto por tipo de apoyo (aprobado + propuesto), para la barra del consejero.
+    por_apoyo = s.execute(select(db.Case.apoyo, func.sum(db.Case.costo_soles))
+                          .where(db.Case.estado.in_(["propuesto", "aprobado"])).group_by(db.Case.apoyo)).all()
+    resumen["por_apoyo"] = {a: round(t or 0, 2) for a, t in por_apoyo if (t or 0) > 0}
+    resumen["presupuesto"] = Budget().soles
     return resumen
 
 
@@ -662,9 +687,36 @@ def evaluation(user: CurrentUser = Depends(require("admin", "consejero", "docent
 
 
 # --- Páginas -----------------------------------------------------------------------------------
+STARTED = time.time()
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {"ok": True}
+
+
+@app.get("/api/admin/salud")
+def system_health(user: CurrentUser = Depends(require("admin"))):
+    """Estado del sistema para el administrador: base de datos, IA y versión desplegada (sin datos personales)."""
+    t0 = time.perf_counter()
+    try:
+        with db.session() as s:
+            s.execute(select(1))
+        db_ok, db_ms = True, round((time.perf_counter() - t0) * 1000)
+    except Exception:  # noqa: BLE001 - se informa como caída, sin detalles internos
+        db_ok, db_ms = False, None
+    with db.session() as s:
+        por_proveedor = dict(s.execute(select(db.TutorEvent.proveedor, func.count()).group_by(db.TutorEvent.proveedor)).all())
+    chain = settings.provider_chain()
+    return {
+        "version": (os.getenv("RENDER_GIT_COMMIT") or "local")[:7],
+        "entorno": "producción" if settings.is_prod else "desarrollo",
+        "activo_hace_min": round((time.time() - STARTED) / 60),
+        "base_de_datos": {"ok": db_ok, "ms": db_ms, "tipo": "Postgres" if "postgres" in settings.database_url else "SQLite"},
+        "ia": {"cadena": chain, "groq_configurado": bool(settings.groq_api_key), "modelo": settings.groq_model,
+               "llamadas": llm.STATS.snapshot()},
+        "tutor_por_proveedor": por_proveedor,
+    }
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

@@ -1,0 +1,46 @@
+{
+  "disponible": true,
+  "fuente": {
+    "nombre": "OULAD · Open University Learning Analytics Dataset",
+    "autores": "Kuzilek, Hlosta y Zdrahal (2017), Scientific Data 4:170171",
+    "licencia": "CC BY 4.0",
+    "url": "https://analyse.kmi.open.ac.uk/open_dataset"
+  },
+  "alumnos": 26301,
+  "tasa_retiro": 0.1543,
+  "corte": "semana 8",
+  "presupuesto_alertas": 0.15,
+  "alumnos_bajo_uso_inicial": 6567,
+  "nota": "Todos los sistemas avisan al 15 % de los alumnos. «Bajo uso desde el inicio» = en sus primeras 4 semanas ya entraba poco; la columna mide a cuántos de ellos que NO se retiraron se les avisó.",
+  "validacion": "Validación cruzada de 5 partes agrupada por alumno, con datos hasta la semana 8.",
+  "sistemas": [
+    {
+      "sistema": "Umbral fijo (pocos clics frente al curso)",
+      "auc": 0.6228,
+      "precision": 0.2733,
+      "recall": 0.2657,
+      "falsa_alarma_bajo_uso_inicial": 0.3678
+    },
+    {
+      "sistema": "Línea base personal (regla simple)",
+      "auc": 0.5818,
+      "precision": 0.2525,
+      "recall": 0.2455,
+      "falsa_alarma_bajo_uso_inicial": 0.1391
+    },
+    {
+      "sistema": "Modelo solo con actividad absoluta",
+      "auc": 0.7142,
+      "precision": 0.3612,
+      "recall": 0.3512,
+      "falsa_alarma_bajo_uso_inicial": 0.2178
+    },
+    {
+      "sistema": "KALLPA (absoluta + cambio personal)",
+      "auc": 0.713,
+      "precision": 0.3574,
+      "recall": 0.3475,
+      "falsa_alarma_bajo_uso_inicial": 0.2203
+    }
+  ]
+}

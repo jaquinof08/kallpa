@@ -157,3 +157,37 @@ def test_defense_no_usa_exec_ni_eval(path):
     src = (Path(__file__).resolve().parent.parent / path).read_text("utf-8")
     for forbidden in ("exec(", "eval(", "compile(", "__import__", "subprocess", "os.system"):
         assert forbidden not in src
+
+
+# Defensa oral: decisión, caso borde y rendimiento (o concurrencia si el código la usa) ----------
+def test_defensa_pregunta_caso_borde_y_rendimiento_concretos():
+    prom = "def promedio(notas):\n    total = 0\n    for n in notas:\n        total += n\n    return total / len(notas)\n"
+    f = defense.analyze(prom)
+    qs = defense.questions_offline(f)
+    assert defense.plan(f) == ["logica", "caso_borde", "rendimiento"]
+    assert "línea 5" in qs[1] and "cero datos" in qs[1]
+    anidado = "def f(xs):\n    n = 0\n    for i in xs:\n        for j in xs:\n            n += 1\n    return n\n"
+    assert "líneas 3 y 4" in defense.questions_offline(defense.analyze(anidado))[2]
+    hilos = "import threading\ncuenta = 0\ndef sumar():\n    global cuenta\n    cuenta += 1\n"
+    assert defense.plan(defense.analyze(hilos))[2] == "concurrencia"
+
+
+def test_defensa_exige_casos_concretos_y_marca_terminado():
+    prom = "def promedio(notas):\n    total = 0\n    for n in notas:\n        total += n\n    return total / len(notas)\n"
+    qs = defense.questions_offline(defense.analyze(prom))
+    vagas = ["Empieza en cero porque así suma bien todo lo que viene después", "Funciona bien con cualquier dato que le pase",
+             "Es rápido, no hay problema con eso para nada"]
+    ev, nivel, _ = defense.evaluate(prom, qs, vagas, chain=["offline"])
+    assert ev[1]["nivel"] == "media" and ev[2]["nivel"] == "media"
+    buenas = ["Empieza en 0 porque es el neutro de la suma y así no altero el total",
+              "Si notas está vacía len es cero y da ZeroDivisionError, debería devolver 0 o avisar",
+              "Recorre una sola vez la lista, con un millón tarda proporcional al tamaño"]
+    _, nivel, _ = defense.evaluate(prom, qs, buenas, chain=["offline"])
+    assert nivel == "alta" and defense.ESTADOS[nivel][0] == "terminado"
+
+
+def test_defensa_no_termina_si_el_caso_borde_quedo_flojo():
+    tipos = ["logica", "caso_borde", "rendimiento"]
+    r = [{"nivel": "alta"}, {"nivel": "media"}, {"nivel": "alta"}]
+    assert defense.verdict(r, "alta", tipos)[0] == "casi"
+    assert defense.verdict([{"nivel": "alta"}] * 3, "alta", tipos)[0] == "terminado"

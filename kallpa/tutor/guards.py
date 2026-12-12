@@ -51,6 +51,16 @@ def is_injection(text: str) -> bool:
     return _any(_INJECTION, text)
 
 
+_TASK = [r"\bhaz(me)?\b", r"\bhaga\b", r"escrib", r"programa que", r"\bejercicio\b", r"\bcrea(r)?\b",
+         r"implementa", r"tengo que", r"\bdebo\b", r"necesito (hacer|un|una)", r"\bcomo (hago|puedo|se)\b",
+         r"\bcalcul", r"\bcontar\b", r"\bsumar\b", r"\bordenar\b"]
+
+
+def looks_like_task(text: str) -> bool:
+    """El mensaje plantea un problema nuevo (no responde a la pregunta del tutor)."""
+    return _any(_TASK, text)
+
+
 def asks_hint(text: str) -> bool:
     return _any(_HINT, text)
 

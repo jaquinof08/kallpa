@@ -6,6 +6,8 @@ Las claves nunca se registran en logs ni se devuelven al navegador.
 from __future__ import annotations
 
 import logging
+import threading
+import time
 
 import httpx
 
@@ -57,6 +59,34 @@ def _ollama(messages: list[dict], s: Settings) -> str:
 PROVIDERS = {"groq": _groq, "ollama": _ollama}
 
 
+class _Stats:
+    """Métricas en memoria (sin contenido de mensajes): cuántas llamadas, cuánto tardan y cuántas fallan."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.data: dict[str, dict] = {}
+
+    def add(self, name: str, ms: float, ok: bool) -> None:
+        with self.lock:
+            d = self.data.setdefault(name, {"llamadas": 0, "fallos": 0, "ms": []})
+            d["llamadas"] += 1
+            d["fallos"] += 0 if ok else 1
+            d["ms"] = (d["ms"] + [ms])[-200:]
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            out = {}
+            for name, d in self.data.items():
+                ms = sorted(d["ms"])
+                out[name] = {"llamadas": d["llamadas"], "fallos": d["fallos"],
+                             "mediana_ms": round(ms[len(ms) // 2]) if ms else None,
+                             "p90_ms": round(ms[int(len(ms) * 0.9)]) if ms else None}
+            return out
+
+
+STATS = _Stats()
+
+
 def complete(messages: list[dict], settings: Settings | None = None,
              chain: list[str] | None = None) -> tuple[str | None, str]:
     """Devuelve (texto, proveedor). Si todos fallan, (None, 'offline'): el llamador usa la respuesta fija."""
@@ -67,9 +97,13 @@ def complete(messages: list[dict], settings: Settings | None = None,
         fn = PROVIDERS.get(name)
         if fn is None:
             continue
+        t0 = time.perf_counter()
         try:
-            return fn(messages, s), name
+            text = fn(messages, s)
+            STATS.add(name, (time.perf_counter() - t0) * 1000, True)
+            return text, name
         except (httpx.HTTPError, ProviderError, ValueError, KeyError) as exc:
+            STATS.add(name, (time.perf_counter() - t0) * 1000, False)
             log.warning("proveedor %s no disponible: %s", name, type(exc).__name__ if isinstance(
                 exc, httpx.HTTPError) else exc)
     return None, "offline"

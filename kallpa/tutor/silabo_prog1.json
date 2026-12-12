@@ -1,0 +1,14 @@
+{
+  "_nota": "Sílabo SIMULADO de Programación 1 para la demo. Reemplazar por el sílabo oficial del curso.",
+  "curso": "PROG1",
+  "temas": {
+    "Variables y tipos de datos": "Unidad 1 · Semana 2",
+    "Condicionales (if, elif, else)": "Unidad 1 · Semana 3",
+    "Bucles (for y while)": "Unidad 2 · Semanas 4-5",
+    "Listas": "Unidad 2 · Semana 6",
+    "Cadenas de texto (strings)": "Unidad 2 · Semana 7",
+    "Funciones": "Unidad 3 · Semanas 9-10",
+    "Diccionarios": "Unidad 3 · Semana 11",
+    "Errores frecuentes y cómo leerlos": "Guía de laboratorio · Todas las semanas"
+  }
+}

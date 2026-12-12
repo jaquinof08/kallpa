@@ -1,0 +1,299 @@
+"""Prueba de punta a punta de la demo en un navegador real (Playwright + Chromium).
+
+Recorre los 4 roles y aprieta cada botón importante, en computadora y en celular. Falla si hay errores de
+JavaScript, violaciones de la política de seguridad (CSP), respuestas 5xx o la página se sale de la pantalla.
+
+Se ejecuta solo si hay un servidor de prueba:
+    KALLPA_E2E_URL=http://127.0.0.1:8765 KALLPA_E2E_PASSWORD=... pytest tests/e2e -q
+"""
+from __future__ import annotations
+
+import os
+import re
+
+import pytest
+
+BASE = os.getenv("KALLPA_E2E_URL", "").rstrip("/")
+PASSWORD = os.getenv("KALLPA_E2E_PASSWORD", "")
+pw = pytest.importorskip("playwright.sync_api") if BASE else None
+pytestmark = pytest.mark.skipif(not BASE or not PASSWORD, reason="sin servidor E2E (KALLPA_E2E_URL)")
+
+DESKTOP = {"width": 1440, "height": 900}
+PHONE = {"width": 390, "height": 844}
+CODE_MAL = "def suma_pares(nums):\n    for n in nums:\n        total = 0\n        if n % 2 == 0:\n            total += n\n    return total\n"
+CODE_BIEN = "def promedio(notas):\n    total = 0\n    for n in notas:\n        total += n\n    return total / len(notas)\n"
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch(headless=True)
+        yield b
+        b.close()
+
+
+@pytest.fixture()
+def problems():
+    return []
+
+
+def _page(browser, problems, viewport=DESKTOP):
+    ctx = browser.new_context(viewport=viewport, locale="es-PE", timezone_id="America/Lima")
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: problems.append(f"JS: {e}"))
+    page.on("console", lambda m: m.type == "error" and problems.append(f"consola: {m.text}"))
+    page.on("response", lambda r: r.status >= 500 and problems.append(f"HTTP {r.status} {r.url}"))
+    return page
+
+
+def _login(page, user):
+    page.goto(BASE)
+    page.click(f'[data-demo="{user}"]')
+    assert page.input_value("#lg-user") == user
+    page.fill("#lg-pass", PASSWORD)
+    page.click("#lg-submit")
+    page.wait_for_selector("#app:not(.hidden)")
+
+
+def _until(page, js, timeout=15000):
+    """Espera a que una expresión sea verdadera. No usa wait_for_function porque la CSP de la página
+    (sin 'unsafe-eval') la bloquea, y queremos probar la página con su CSP real."""
+    import time
+    end = time.time() + timeout / 1000
+    while time.time() < end:
+        if page.evaluate(js):
+            return
+        page.wait_for_timeout(150)
+    raise AssertionError(f"no se cumplió: {js}")
+
+
+def _wait_bot(page, log, before):
+    _until(page, f"document.querySelectorAll('#{log} .msg.bot:not(:has(.typing))').length > {before}", 20000)
+    return page.locator(f"#{log} .msg.bot").last.inner_text()
+
+
+def _no_overflow(page):
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1
+
+
+def test_entrada_y_error_de_contrasena(browser, problems):
+    page = _page(browser, problems)
+    page.goto(BASE)
+    page.fill("#lg-user", "alumno1")
+    page.fill("#lg-pass", "incorrecta-123")
+    page.click("#lg-submit")
+    _until(page, "document.getElementById('lg-error').textContent.length > 0")
+    assert "incorrect" in page.inner_text("#lg-error").lower()
+    _no_overflow(page)
+    assert not [p for p in problems if "401" not in p]
+
+
+def test_alumno_universidad_tutor_y_defensa(browser, problems):
+    page = _page(browser, problems)
+    _login(page, "alumno1")
+    # Mi universidad: avance, sugerencias y asistente
+    page.wait_for_selector("#sec-uni:not(.hidden)")
+    assert re.search(r"\d+", page.inner_text("#al-pct"))
+    n = page.locator("#chat-log .msg.bot").count()
+    page.click('[data-ask="¿Hasta cuándo puedo retirarme de un curso?"]')
+    assert "semana" in _wait_bot(page, "chat-log", n).lower()
+
+    # Tutor: escalera de 5 pasos
+    page.click('#rail [data-go="tutor"]')
+    page.wait_for_selector("#sec-tutor:not(.hidden)")
+    for msg, paso in [("Tengo que sumar los números pares de una lista, ¿cómo empiezo?", "1"),
+                      ("Recibe una lista de enteros y devuelve la suma; si está vacía devuelve 0", "2"),
+                      ("Prefiero recorrer una sola vez e ir acumulando porque es más claro", "3"),
+                      ("dame una pista", "4"), ("dame un ejemplo", "5")]:
+        n = page.locator("#tutor-log .msg.bot").count()
+        page.fill("#tutor-msg", msg)
+        page.click("#tutor-form button[type=submit]")
+        _wait_bot(page, "tutor-log", n)
+        assert page.get_attribute(f'#ladder li[data-step="{paso}"]', "aria-current") == "step"
+    assert page.inner_text("#mem-silabo") != "—"
+
+    # Revisión de código «aquí sí, por aquí no» y clic en un hallazgo
+    page.fill("#tutor-code", CODE_MAL)
+    n = page.locator("#tutor-log .msg.bot").count()
+    page.click("#tutor-review")
+    text = _wait_bot(page, "tutor-log", n)
+    assert "línea 3" in text.lower()
+    page.locator("#tutor-findings .finding.warn").first.click()
+    sel = page.evaluate("(() => { const t = document.getElementById('tutor-code'); return t.value.slice(t.selectionStart, t.selectionEnd); })()")
+    assert "total = 0" in sel
+
+    # Defiende tu código: preguntas tipificadas y veredicto
+    page.fill("#tutor-code", CODE_BIEN)
+    page.click("#go-defensa")
+    page.wait_for_selector("#sec-defensa:not(.hidden)")
+    page.fill("#df-ejercicio", "Lab 4 – promedio")
+    assert "promedio" in page.input_value("#df-codigo")
+    page.click("#df-go")
+    page.wait_for_selector("#df-questions .qcard")
+    assert page.locator("#df-questions .qtype").nth(1).inner_text().endswith("Caso borde")
+    answers = ["Empieza en 0 porque es el neutro de la suma y así no altero el total",
+               "Si notas está vacía len es cero y da ZeroDivisionError, debería devolver 0 o avisar",
+               "Recorre una sola vez la lista, con un millón tarda proporcional al tamaño"]
+    for i, a in enumerate(answers):
+        page.fill(f"#df-a{i}", a)
+    page.get_by_role("button", name="Enviar respuestas").click()
+    page.wait_for_selector("#df-questions .verdict")
+    assert "terminado" in page.get_attribute("#df-questions .verdict", "class")
+
+    # Retención: pedir ayuda llega al consejero
+    page.click('#rail [data-go="uni"]')
+    n = page.locator("#chat-log .msg.bot").count()
+    page.fill("#chat-msg", "Quiero dejar la universidad")
+    page.click("#chat-form button[type=submit]")
+    _wait_bot(page, "chat-log", n)
+    n = page.locator("#chat-log .msg.bot").count()
+    page.fill("#chat-msg", "sí")
+    page.click("#chat-form button[type=submit]")
+    assert "consejero" in _wait_bot(page, "chat-log", n).lower()
+    page.click("#logout")
+    page.wait_for_selector("#view-login:not(.hidden)")
+    assert not problems
+
+
+def test_paleta_de_comandos(browser, problems):
+    """⌘K / Ctrl+K abre la paleta: navegar con flechas, Enter ejecuta y Esc cierra devolviendo el foco."""
+    page = _page(browser, problems)
+    _login(page, "alumno1")
+    page.wait_for_selector("#sec-uni:not(.hidden)")
+    page.keyboard.press("Control+k")
+    page.wait_for_selector("#palette:not(.hidden)")
+    page.keyboard.type("defiende")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#sec-defensa:not(.hidden)")
+    assert page.is_hidden("#palette")
+    page.click("#open-palette")
+    page.keyboard.type("bucles")
+    assert page.locator("#pal-list .pal-item").count() >= 1
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#palette")
+    page.keyboard.press("Control+k")
+    n = page.locator("#tutor-log .msg.bot").count()
+    page.keyboard.type("como recorro una lista")
+    page.keyboard.press("Enter")          # primera opción con texto: enviarlo al tutor
+    page.wait_for_selector("#sec-tutor:not(.hidden)")
+    _wait_bot(page, "tutor-log", n)
+    _until(page, "[...document.querySelectorAll('#tutor-log .msg.user')].some(m => m.textContent.includes('recorro'))")
+    assert not problems
+
+
+def test_consejero_aprueba_deshace_y_atiende(browser, problems):
+    page = _page(browser, problems)
+    _login(page, "consejero1")
+    page.wait_for_selector("#cs-cases .crow")
+    assert page.locator("#bg-bar span").count() >= 1
+    first = page.locator("#cs-cases .crow").first
+    first.locator(".crow-sum").click()            # abre la fila con sus motivos
+    page.wait_for_selector("#cs-cases .crow.open .crow-detail")
+    first.get_by_role("button", name="Aprobar").click()
+    page.wait_for_selector("#cs-cases .crow.decided")
+    page.locator("#cs-cases .crow.decided").first.get_by_role("button", name="Deshacer").click()
+    _until(page, "!document.querySelector('#cs-cases .crow.decided')")
+    # Con el teclado, como en Linear: bajar, aprobar con A y deshacer con Z.
+    page.locator("#cs-cases .crow").first.focus()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("a")
+    page.wait_for_selector("#cs-cases .crow.decided")
+    page.keyboard.press("z")
+    _until(page, "!document.querySelector('#cs-cases .crow.decided')")
+    page.select_option("#cs-apoyo", "mentoria")
+    _until(page, "[...document.querySelectorAll('#cs-cases .support-name')].every(e => /Mentor/.test(e.textContent))")
+    page.click('[data-estado="aprobado"]')
+    _until(page, "document.querySelector('[data-estado=aprobado]').getAttribute('aria-pressed') === 'true'")
+    page.click('[data-estado="propuesto"]')
+    der = page.locator("#cs-der-list .der")
+    if der.count():
+        der.first.get_by_role("button", name="Marcar atendida").click()
+        page.wait_for_selector("#cs-der-list .ok")
+    assert not problems
+
+
+def test_docente_sube_material_y_ve_defensas(browser, problems, tmp_path):
+    page = _page(browser, problems)
+    _login(page, "docente1")
+    page.wait_for_selector("#sec-curso:not(.hidden)")
+    md = tmp_path / "recursion.md"
+    md.write_text("# Semana 9\n\n## Recursión\n\nUna función recursiva se llama a sí misma y necesita un caso base.\n",
+                  encoding="utf-8")
+    page.fill("#dc-titulo", "Semana 9 – Recursión")
+    page.set_input_files("#dc-archivo", str(md))
+    assert page.inner_text("#dc-archivo-nombre") == "recursion.md"
+    page.click("#dc-subir")
+    _until(page, "document.getElementById('dc-msg').textContent.includes('1 sección')")
+    q = page.locator("#dc-materiales .linkbtn").first
+    q.click()
+    assert q.inner_text() == "¿Quitar?"
+    q.click()
+    _until(page, "document.getElementById('toast').textContent.includes('quitado')")
+    if page.locator("#dc-defensas .linkbtn").count():
+        page.locator("#dc-defensas .linkbtn").first.click()
+        page.wait_for_selector("#dc-defensa:not(.hidden) pre")
+    page.click('#rail [data-go="tablero"]')
+    page.wait_for_selector("#dc-bars .bar")
+    page.uncheck("#dc-ejemplos")
+    page.wait_for_timeout(600)
+    assert not problems
+
+
+def test_admin_evaluacion_y_auditoria(browser, problems):
+    page = _page(browser, problems)
+    _login(page, "admin1")
+    page.wait_for_selector("#ad-eval table")
+    assert page.locator("#ad-eval tr.best").count() == 1
+    page.click('#rail [data-go="sistema"]')
+    page.wait_for_selector("#sis-stats .stat")
+    assert "OK" in page.inner_text("#sis-stats")
+    page.click("#sis-refresh")
+    page.click('#rail [data-go="audit"]')
+    page.wait_for_selector("#ad-audit li")
+    assert not problems
+
+
+def test_accesibilidad_basica(browser, problems):
+    """Cada control tiene nombre accesible, cada campo su etiqueta y los títulos no saltan niveles."""
+    page = _page(browser, problems)
+    for user in ["alumno1", "consejero1", "docente1", "admin1"]:
+        page.context.clear_cookies()
+        _login(page, user)
+        for sec in page.evaluate("[...document.querySelectorAll('#rail [data-go]')].map(b => b.dataset.go)"):
+            page.click(f'#rail [data-go="{sec}"]')
+            page.wait_for_timeout(700)
+            bad = page.evaluate("""() => {
+              const vis = (e) => e.offsetParent !== null;
+              const name = (e) => (e.getAttribute('aria-label') || e.textContent || e.title || '').trim();
+              const out = [];
+              document.querySelectorAll('button, a[href]').forEach((e) => { if (vis(e) && !name(e)) out.push('sin nombre: ' + e.outerHTML.slice(0, 60)); });
+              document.querySelectorAll('input:not([type=hidden]), textarea, select').forEach((e) => {
+                if (!vis(e)) return;
+                const labelled = e.labels && e.labels.length || e.getAttribute('aria-label') || e.getAttribute('aria-labelledby');
+                if (!labelled) out.push('campo sin etiqueta: ' + (e.id || e.name || e.placeholder));
+              });
+              return out; }""")
+            assert not bad, f"{user}/{sec}: {bad}"
+        page.click("#logout")
+        page.wait_for_selector("#view-login:not(.hidden)")
+    assert not problems
+
+
+@pytest.mark.parametrize("user,secs", [("alumno1", ["uni", "tutor", "defensa"]), ("consejero1", ["casos"]),
+                                       ("docente1", ["curso", "tablero"]), ("admin1", ["eval", "audit"])])
+def test_celular_menu_inferior_y_sin_desborde(browser, problems, user, secs):
+    page = _page(browser, problems, PHONE)
+    page.goto(BASE)
+    _no_overflow(page)
+    _login(page, user)
+    assert page.is_visible("#bottomnav") and not page.is_visible("#rail")
+    for s in secs:
+        page.click(f'#bottomnav [data-go="{s}"]')
+        page.wait_for_selector(f"#sec-{s}:not(.hidden)")
+        page.wait_for_timeout(500)
+        _no_overflow(page)
+        small = page.evaluate("""() => [...document.querySelectorAll('#app button:not(.finding), #app a, #app select')]
+            .filter(e => e.offsetParent && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 36)
+            .map(e => e.textContent.trim().slice(0, 20))""")
+        assert not small, f"botones muy pequeños para el dedo: {small}"
+    assert not problems

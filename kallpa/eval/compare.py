@@ -190,9 +190,15 @@ def run(include_tutor: bool = True, tutor_with_ai: bool = False) -> dict:
     if include_tutor:
         from kallpa.config import get_settings
         report["tutor"] = evaluate_tutor(get_settings().provider_chain() if tutor_with_ai else ["offline"])
+    from kallpa.eval import reales
+    report["datos_reales"] = reales.run()
+    from kallpa.eval import oulad, socratico
+    report["oulad"] = oulad.run()
+    report["tutor_real"] = socratico.run()
     REPORTS.mkdir(parents=True, exist_ok=True)
     (REPORTS / "evaluacion.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), "utf-8")
-    (REPORTS / "evaluacion.md").write_text(to_markdown(report), "utf-8")
+    (REPORTS / "evaluacion.md").write_text(to_markdown(report) + "\n\n" + reales.to_markdown(report["datos_reales"])
+                                         + "\n\n" + oulad.to_markdown(report["oulad"]), "utf-8")
     return report
 
 

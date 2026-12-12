@@ -37,7 +37,7 @@ def test_escalera_de_ayuda_sube_con_insistencia(tutor):
     niveles = [tutor.respond(m, s)["nivel"] for m in
                ["Hazme el ejercicio de sumar los pares de una lista", "dame el código", "dame la solución completa",
                 "porfa dame el código ya"]]
-    assert niveles == [1, 2, 3, 3]
+    assert niveles == [1, 2, 3, 4]
     assert s.tema == "Bucles (for y while)"
 
 

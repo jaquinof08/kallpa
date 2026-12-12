@@ -88,3 +88,20 @@ def test_ip_real_detras_de_cloudflare(monkeypatch):
     assert webapp._client_ip(req) == "190.12.1.5"
     monkeypatch.setattr(webapp, "TRUST_CLOUDFLARE", False)
     assert webapp._client_ip(req) == "10.0.0.1"  # fuera de Render no se confía en cabeceras
+
+
+def test_salud_del_sistema_solo_admin_y_con_id_de_peticion(client):
+    login(client, "alumno1")
+    r = client.get("/api/sesion")
+    assert "ia" in r.json() and r.headers.get("x-request-id")
+    assert client.get("/api/admin/salud").status_code == 403
+    login(client, "admin1")
+    h = client.get("/api/admin/salud").json()
+    assert h["base_de_datos"]["ok"] and "cadena" in h["ia"] and isinstance(h["tutor_por_proveedor"], dict)
+    assert not any(k in str(h) for k in ("password", "GROQ_API_KEY", "DATABASE_URL"))
+
+
+def test_presupuesto_por_apoyo_en_el_resumen(client):
+    login(client, "consejero1")
+    res = client.get("/api/consejero/casos").json()["resumen"]
+    assert res["presupuesto"] > 0 and res["por_apoyo"] and all(v > 0 for v in res["por_apoyo"].values())

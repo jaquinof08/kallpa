@@ -1,0 +1,14 @@
+{
+  "disponible": true,
+  "fuente": {
+    "nombre": "Socratic Debugging Benchmark",
+    "autores": "Al-Hossami et al. (2024), SIGCSE",
+    "url": "https://github.com/taisazero/socratic-debugging-benchmark"
+  },
+  "programas": 45,
+  "proveedor": "sin IA (reglas)",
+  "linea_correcta_revision_estatica": 0.0222,
+  "linea_correcta_tutor": 0.0222,
+  "solucion_filtrada": 0.0,
+  "nota": "Errores reales de alumnos de introducción a la programación. La revisión estática solo reconoce patrones conocidos (acumulador reiniciado, range(len+1), print sin return…); el resto necesita a la IA, que se mide con --con-ia."
+}

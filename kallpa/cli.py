@@ -26,6 +26,8 @@ def main() -> None:
     cu.add_argument("--estudiante-id")
     cm = sub.add_parser("compare-models", help="Comparar el tutor con Groq, Ollama y sin IA")
     cm.add_argument("--providers", default="groq,ollama,offline")
+    tr = sub.add_parser("evaluate-tutor-real", help="Medir el tutor con errores reales de alumnos (benchmark)")
+    tr.add_argument("--con-ia", action="store_true", help="Usar Groq (necesita GROQ_API_KEY)")
     sub.add_parser("check", help="Revisar la configuración sin mostrar secretos")
     args = p.parse_args()
 
@@ -36,6 +38,11 @@ def main() -> None:
         from kallpa.eval import compare
         report = compare.run(include_tutor=not args.sin_tutor, tutor_with_ai=args.tutor_con_ia)
         print(compare.to_markdown(report))
+    elif args.cmd == "evaluate-tutor-real":
+        from kallpa.config import get_settings
+        from kallpa.eval import socratico
+        print(json.dumps(socratico.run(get_settings().provider_chain() if args.con_ia else ["offline"]),
+                         ensure_ascii=False, indent=2))
     elif args.cmd == "seed":
         from kallpa import pipeline
         print(pipeline.seed_database(force=args.force))

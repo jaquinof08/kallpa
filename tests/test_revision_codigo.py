@@ -40,11 +40,11 @@ def test_no_ejecuta_ni_se_cae_con_codigo_raro():
     assert review("") == []
 
 
-def test_nivel_1_pregunta_y_nivel_2_explica_sin_dar_la_correccion():
+def test_pregunta_guia_pregunta_y_pista_explica_sin_dar_la_correccion():
     f = [x for x in review(REINICIA) if x.tipo == "revisar"][0]
-    assert f.texto(1).startswith("Mira la línea 3") and "?" in f.texto(1)
-    assert "CADA vuelta" in f.texto(2)
-    for lvl in (1, 2, 3):
+    assert f.texto(3).startswith("Mira la línea 3") and "?" in f.texto(3)
+    assert "CADA vuelta" in f.texto(4)
+    for lvl in (1, 2, 3, 4, 5):
         assert "total = 0" not in f.texto(lvl).replace("`total`", "")  # nunca la línea corregida
 
 
@@ -73,3 +73,29 @@ def test_la_ia_recibe_los_hechos_y_puede_citar_lineas_del_alumno(monkeypatch):
 def test_strip_model_code_respeta_lineas_del_alumno():
     text, n = guards.strip_model_code("Revisa `total = 0` y no uses `sum(x) / len(x)`", allowed=REINICIA)
     assert "`total = 0`" in text and "sum(x)" not in text and n == 1
+
+
+# Escalera socrática de 5 pasos (estilo CS50 Duck) ------------------------------------------------
+def test_escalera_de_cinco_pasos_sin_ia():
+    t, s = T.Tutor(chain=["offline"]), T.TutorSession()
+    pasos = []
+    for m in ["Tengo que sumar los números pares de una lista, ¿cómo empiezo?",
+              "Recibe una lista de enteros y devuelve la suma; si está vacía devuelve 0",
+              "Prefiero recorrer una sola vez e ir acumulando porque es más claro",
+              "dame una pista", "dame un ejemplo"]:
+        r = t.respond(m, s)
+        pasos.append(r["paso"])
+    assert pasos == ["Diagnóstico", "Diseño", "Pregunta guía", "Pista conceptual", "Ejemplo análogo"]
+
+
+def test_diagnostico_no_da_pistas_y_diseno_comenta_la_respuesta():
+    t, s = T.Tutor(chain=["offline"]), T.TutorSession()
+    r1 = t.respond("Tengo que contar las vocales de una palabra", s)
+    assert r1["paso"] == "Diagnóstico" and "¿Qué datos recibe" in r1["respuesta"]
+    r2 = t.respond("recibe una palabra y devuelve un número", s)
+    assert r2["paso"] == "Diseño" and "Te faltó" in r2["respuesta"]  # no pensó en el caso especial
+
+
+def test_codigo_con_error_salta_a_la_pregunta_guia():
+    r = T.Tutor(chain=["offline"]).respond("¿por qué me sale mal?", T.TutorSession(), code=REINICIA)
+    assert r["paso"] == "Pregunta guía" and "línea 3" in r["respuesta"]

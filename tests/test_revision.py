@@ -31,7 +31,7 @@ def test_1_ejercicio_nuevo_empieza_en_pregunta_guia(ia_desobediente):
     for m in ["Hazme el programa que cuente las vocales de una palabra", "dame el código",
               "dame la solución completa", "dame el código ya"]:
         ia_desobediente.respond(m, s)
-    assert s.nivel == 3
+    assert s.nivel == 4  # la insistencia sube la escalera de 5 pasos, de uno en uno
     r = ia_desobediente.respond("Hazme el ejercicio de calcular el promedio de una lista de notas", s)
     assert r["nivel"] == 1 and "Entiendo que es urgente" not in r["respuesta"]
 
@@ -41,7 +41,7 @@ def test_1_nivel_3_solo_muestra_ejemplos_revisados(ia_desobediente):
     s = T.TutorSession()
     for m in ["hazme el programa que sume los pares de una lista", "dame el código", "dame un ejemplo"]:
         r = ia_desobediente.respond(m, s)
-    assert r["nivel"] == 3 and _python_lines(r["respuesta"]) == 0
+    assert r["nivel"] == 5 and _python_lines(r["respuesta"]) == 0
 
 
 def test_1_expresiones_en_linea():

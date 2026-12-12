@@ -2,7 +2,7 @@
 
 Lee el código con `ast` (NUNCA lo ejecuta) y encuentra hechos concretos con número de línea:
 lo que ya está bien y dónde mirar. Como son reglas fijas, no inventa nada (a diferencia de la IA),
-y no escribe la corrección: describe el problema y, en el nivel 1 de ayuda, solo hace una pregunta.
+y no escribe la corrección: describe el problema y, hasta la pregunta guía (paso 3) solo hace una pregunta.
 """
 from __future__ import annotations
 
@@ -14,11 +14,11 @@ from dataclasses import dataclass
 class Finding:
     linea: int
     tipo: str          # "bien" | "revisar"
-    pregunta: str      # nivel 1: señala el lugar y pregunta
-    explicacion: str   # nivel 2+: dice qué pasa (sin la corrección)
+    pregunta: str      # pasos 1-3: señala el lugar y pregunta
+    explicacion: str   # paso 4+: dice qué pasa (sin la corrección)
 
     def texto(self, level: int) -> str:
-        return self.pregunta if (self.tipo == "revisar" and level <= 1) else self.explicacion
+        return self.pregunta if (self.tipo == "revisar" and level <= 3) else self.explicacion
 
     def as_dict(self, level: int) -> dict:
         return {"linea": self.linea, "tipo": self.tipo, "texto": self.texto(level)}
