@@ -104,3 +104,12 @@ def test_fechas_a_utc():
     lima = timezone(timedelta(hours=-5))
     assert as_utc(datetime(2026, 12, 5, 23, 0, tzinfo=lima)) == datetime(2026, 12, 6, 4, 0, tzinfo=UTC)
     assert as_utc(datetime(2026, 12, 6, 4, 0)) == datetime(2026, 12, 6, 4, 0, tzinfo=UTC)
+
+
+def test_evaluacion_pendiente_no_rompe_la_pagina(client, tmp_path, monkeypatch):
+    """Instalación nueva sin evaluar: responde 200 con un aviso, no 404 (la consola del navegador quedaría en rojo)."""
+    from kallpa.web import app as webapp
+    monkeypatch.setattr(webapp, "REPORTS", tmp_path)
+    login(client, "admin1")
+    r = client.get("/api/admin/evaluacion", headers=H)
+    assert r.status_code == 200 and r.json()["disponible"] is False

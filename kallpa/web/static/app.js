@@ -718,6 +718,13 @@ $("dc-ejemplos").addEventListener("change", () => loadTablero().catch((e) => toa
 // ================================== Admin ==================================
 async function loadEval() {
   const ev = await api("/api/admin/evaluacion");
+  if (ev.disponible === false) {
+    $("ad-stats").replaceChildren(stat("evaluación", "pendiente"));
+    $("ad-eval").replaceChildren(el("p", "muted", ev.mensaje));
+    ["ad-apoyos", "ad-tutor"].forEach((id) => $(id).replaceChildren(el("p", "muted small", "Sin datos todavía.")));
+    $("ad-real").classList.add("hidden");
+    return;
+  }
   const sys = ev.deteccion.sistemas; const k = sys.find((s) => /kallpa/i.test(s.sistema)) || sys[0];
   const e = sys.find((s) => /eduagent/i.test(s.sistema));
   $("ad-stats").replaceChildren(stat("precisión de KALLPA", pctTxt(k.precision), true),

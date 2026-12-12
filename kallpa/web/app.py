@@ -681,9 +681,10 @@ def audit_log(user: CurrentUser = Depends(require("admin"))):
 def evaluation(user: CurrentUser = Depends(require("admin", "consejero", "docente"))):
     path = REPORTS / "evaluacion.json"
     if not path.is_file():
-        raise HTTPException(404, "Aún no hay evaluación. Ejecuta: python -m kallpa.cli evaluate")
+        # Una instalación nueva aún no corrió la evaluación: se avisa sin error para que la página no se rompa.
+        return {"disponible": False, "mensaje": "Aún no hay evaluación. Ejecuta: python -m kallpa.cli evaluate"}
     import json
-    return json.loads(path.read_text("utf-8"))
+    return {"disponible": True, **json.loads(path.read_text("utf-8"))}
 
 
 # --- Páginas -----------------------------------------------------------------------------------

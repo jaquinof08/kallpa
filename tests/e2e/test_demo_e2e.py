@@ -242,8 +242,11 @@ def test_docente_sube_material_y_ve_defensas(browser, problems, tmp_path):
 def test_admin_evaluacion_y_auditoria(browser, problems):
     page = _page(browser, problems)
     _login(page, "admin1")
-    page.wait_for_selector("#ad-eval table")
-    assert page.locator("#ad-eval tr.best").count() == 1
+    page.wait_for_selector("#ad-eval table, #ad-eval p")          # tabla, o aviso si aún no se evaluó
+    if page.locator("#ad-eval table").count():
+        assert page.locator("#ad-eval tr.best").count() == 1
+    else:
+        assert "evaluate" in page.inner_text("#ad-eval")
     page.click('#rail [data-go="sistema"]')
     page.wait_for_selector("#sis-stats .stat")
     assert "OK" in page.inner_text("#sis-stats")
