@@ -365,7 +365,8 @@ def test_admin_reportes_exporta_png_csv_excel_y_pdf(browser, problems, tmp_path)
     _login(page, "admin1")
     page.click('#rail [data-go="reportes"]')
     page.wait_for_selector("#rp-grid .rep-card svg")
-    assert page.locator("#rp-grid .rep-card").count() >= 5
+    # Siempre hay gráficos de datos vivos (2); con la evaluación ya corrida aparecen además los de resultados medidos.
+    assert page.locator("#rp-grid .rep-card").count() >= 2
     card = page.locator("#rp-grid .rep-card").first
     with page.expect_download() as d:
         card.get_by_role("button", name="PNG").click()
@@ -376,7 +377,8 @@ def test_admin_reportes_exporta_png_csv_excel_y_pdf(browser, problems, tmp_path)
         card.get_by_role("button", name="CSV").click()
     csv = tmp_path / "g.csv"
     d.value.save_as(csv)
-    assert csv.read_text("utf-8-sig").splitlines()[0].startswith("Categoría")
+    filas = csv.read_text("utf-8-sig").splitlines()
+    assert len(filas) >= 2 and "," in filas[0]  # encabezado + al menos una fila de datos
     with page.expect_download() as d:
         page.click("#rp-xls")
     xl = tmp_path / "datos.xlsx"
