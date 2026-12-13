@@ -75,9 +75,11 @@ class RateLimiter:
             return True
 
 
+# Fotos de la portada: se sirven desde la CDN de Unsplash (licencia libre, así lo recomienda Unsplash).
+# Solo se permite ese dominio y solo para imágenes; scripts y estilos siguen siendo únicamente propios.
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://images.unsplash.com; "
         "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
     ),
     "X-Content-Type-Options": "nosniff",

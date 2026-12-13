@@ -37,8 +37,14 @@ def problems():
     return []
 
 
+_FOTO = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="10"><rect width="16" height="10" fill="#9aa0b8"/></svg>'
+
+
 def _page(browser, problems, viewport=DESKTOP):
     ctx = browser.new_context(viewport=viewport, locale="es-PE", timezone_id="America/Lima")
+    # Las fotos de la portada vienen de la CDN de Unsplash; en la prueba se responden con una imagen local
+    # para que el resultado no dependa de internet.
+    ctx.route("https://images.unsplash.com/**", lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=_FOTO))
     page = ctx.new_page()
     page.on("pageerror", lambda e: problems.append(f"JS: {e}"))
     page.on("console", lambda m: m.type == "error" and problems.append(f"consola: {m.text}"))
@@ -313,7 +319,7 @@ def test_accesibilidad_basica(browser, problems):
 
 
 @pytest.mark.parametrize("user,secs", [("alumno1", ["uni", "tutor", "defensa"]), ("consejero1", ["casos"]),
-                                       ("docente1", ["curso", "tablero"]), ("admin1", ["eval", "audit", "usuarios"])])
+                                       ("docente1", ["curso", "tablero"]), ("admin1", ["eval", "audit", "usuarios", "reportes"])])
 def test_celular_menu_inferior_y_sin_desborde(browser, problems, user, secs):
     page = _page(browser, problems, PHONE)
     page.goto(BASE)
@@ -329,4 +335,110 @@ def test_celular_menu_inferior_y_sin_desborde(browser, problems, user, secs):
             .filter(e => e.offsetParent && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 36)
             .map(e => e.textContent.trim().slice(0, 20))""")
         assert not small, f"botones muy pequeños para el dedo: {small}"
+    assert not problems
+
+
+# ---------- Portada institucional, reportes exportables, PDF del docente y becas ----------
+
+def _pdf_bytes(paginas):
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from pdf_min import _pdf
+    return _pdf(paginas)
+
+
+def test_portada_accesos_eligen_el_rol(browser, problems):
+    page = _page(browser, problems)
+    page.goto(BASE)
+    assert "ficticia" in page.inner_text(".ut-util").lower() and "ficticios" in page.inner_text(".ut-notice").lower()
+    assert page.locator(".ut-tile").count() == 4
+    page.click('.ut-tile[data-pick="docente1"]')
+    assert page.input_value("#lg-user") == "docente1"
+    _until(page, "document.activeElement && document.activeElement.id === 'lg-pass'")
+    _no_overflow(page)
+    assert not problems
+
+
+def test_admin_reportes_exporta_png_csv_excel_y_pdf(browser, problems, tmp_path):
+    page = _page(browser, problems)
+    page.context.set_default_timeout(20000)
+    _login(page, "admin1")
+    page.click('#rail [data-go="reportes"]')
+    page.wait_for_selector("#rp-grid .rep-card svg")
+    assert page.locator("#rp-grid .rep-card").count() >= 5
+    card = page.locator("#rp-grid .rep-card").first
+    with page.expect_download() as d:
+        card.get_by_role("button", name="PNG").click()
+    png = tmp_path / "g.png"
+    d.value.save_as(png)
+    assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and png.stat().st_size > 5000
+    with page.expect_download() as d:
+        card.get_by_role("button", name="CSV").click()
+    csv = tmp_path / "g.csv"
+    d.value.save_as(csv)
+    assert csv.read_text("utf-8-sig").splitlines()[0].startswith("Categoría")
+    with page.expect_download() as d:
+        page.click("#rp-xls")
+    xl = tmp_path / "datos.xlsx"
+    d.value.save_as(xl)
+    import zipfile
+    z = zipfile.ZipFile(xl)
+    assert z.testzip() is None and "xl/workbook.xml" in z.namelist()
+    with page.expect_download() as d:
+        page.click("#rp-json")
+    js = tmp_path / "ev.json"
+    d.value.save_as(js)
+    import json
+    assert "evidencias" in json.loads(js.read_text("utf-8"))
+    # Reporte imprimible: se abre con la sesión y tiene los mismos gráficos
+    rep = page.context.new_page()
+    rep.goto(BASE + "/reporte")
+    rep.wait_for_selector("#rp-grid .rep-card svg")
+    assert not rep.is_disabled("#rp-print")
+    assert rep.locator("#rp-kpis .rp-kpi").count() == 4
+    pdf = rep.pdf(format="A4")
+    assert pdf[:5] == b"%PDF-"
+    assert not problems
+
+
+def test_reporte_sin_sesion_pide_ingresar(browser, problems):
+    page = _page(browser, problems)
+    page.goto(BASE + "/reporte")
+    page.wait_for_selector("#rp-error:not(.hidden)")
+    assert "administrador" in page.inner_text("#rp-error")
+    assert not [p for p in problems if "401" not in p]
+
+
+def test_docente_sube_pdf_desde_la_pantalla(browser, problems, tmp_path):
+    page = _page(browser, problems)
+    _login(page, "docente1")
+    page.wait_for_selector("#sec-curso:not(.hidden)")
+    f = tmp_path / "silabo.pdf"
+    f.write_bytes(_pdf_bytes(["Semana 1 Variables\nUna variable guarda un valor en memoria.\n" * 6,
+                              "Semana 2 Bucles\nUn bucle for recorre una lista elemento por elemento.\n" * 6]))
+    page.fill("#dc-titulo", "Sílabo E2E")
+    page.set_input_files("#dc-archivo", str(f))
+    page.click("#dc-subir")
+    _until(page, "document.getElementById('dc-msg').textContent.includes('2 páginas')")
+    item = page.locator("#dc-materiales li", has_text="Sílabo E2E").locator(".linkbtn")
+    item.click()
+    item.click()
+    _until(page, "document.getElementById('toast').textContent.includes('quitado')")
+    assert not problems
+
+
+def test_alumno_ve_becas_con_enlace_oficial(browser, problems):
+    page = _page(browser, problems)
+    _login(page, "alumno1")
+    page.wait_for_selector("#al-becas li")
+    links = page.locator("#al-becas a")
+    for i in range(links.count()):
+        href = links.nth(i).get_attribute("href")
+        assert href.startswith("https://www.gob.pe/") or href.startswith("https://www.pronabec.gob.pe/")
+        assert links.nth(i).get_attribute("rel") == "noopener noreferrer"
+    assert "página oficial" in page.inner_text("#al-becas-nota")
+    n = page.locator("#chat-log .msg.bot").count()
+    page.click('[data-ask="¿A qué becas puedo postular?"]')
+    txt = _wait_bot(page, "chat-log", n)
+    assert "No aplican a tu caso" in txt and "Beca Permanencia" in txt
     assert not problems

@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from kallpa import llm
-from kallpa.chat import wellbeing
+from kallpa.chat import becas, wellbeing
 from kallpa.chat.router import Router
 from kallpa.retriever import Retriever
 from kallpa.support.nudges import pending_tasks
@@ -106,6 +106,8 @@ class Assistant:
             agent, conf, method = "retencion", 1.0, "regla"
         elif agent != "bienestar" and wellbeing.wants_to_talk(text):
             agent, conf, method = "hablar", 1.0, "regla"
+        if agent not in {"bienestar", "retencion", "hablar"} and becas.asks(text):
+            agent, conf, method = "becas", 1.0, "regla"
         # "dame el código", "una pista": también es del tutor, aunque no diga de qué tema.
         if agent in {"aclarar", "saludo"} and (guards.asks_solution(text) or guards.asks_hint(text)
                                               or guards.asks_example(text) or guards.looks_like_code(code or text)):
@@ -127,6 +129,8 @@ class Assistant:
             out = {"respuesta": "Las dudas de programación las ve el **Tutor de Programación**, en su propia pestaña. "
                                 "Ahí te guío con pistas paso a paso, con el material de tu curso.",
                    "fuentes": [], "proveedor": "regla", "ir_a_tutor": True}
+        elif agent == "becas":
+            out = becas.answer(student)
         elif agent == "tramites":
             out = self.tramites(text)
         elif agent == "avance":

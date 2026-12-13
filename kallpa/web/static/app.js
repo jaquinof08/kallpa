@@ -91,10 +91,10 @@ const NAV = {  // [sección, nombre, ícono, nombre corto para la barra inferior
   consejero: { label: "Consejería", items: [["casos", "Casos y apoyos", I.list, "Casos"]] },
   docente: { label: "Docente", items: [["curso", "Mi curso", I.book, "Curso"], ["tablero", "Tablero del curso", I.chart, "Tablero"]] },
   admin: { label: "Administración", items: [["eval", "Evaluación", I.chart, "Evaluación"], ["sistema", "Estado del sistema", I.clock, "Sistema"],
-    ["audit", "Auditoría", I.shield, "Auditoría"], ["usuarios", "Usuarios", I.users, "Usuarios"], ["casos", "Casos y apoyos", I.list, "Casos"]] },
+    ["audit", "Auditoría", I.shield, "Auditoría"], ["usuarios", "Usuarios", I.users, "Usuarios"], ["reportes", "Reportes", I.chart, "Reportes"], ["casos", "Casos y apoyos", I.list, "Casos"]] },
 };
 const ROLE_NAME = { alumno: "Alumno", consejero: "Consejería · Ingeniería", docente: "Docente", admin: "Administración" };
-const SHORTCUT = { usuarios: "G P", uni: "G U", tutor: "G T", defensa: "⌘D", casos: "G C", curso: "G M", tablero: "G B", eval: "G E", sistema: "G S", audit: "G A" };
+const SHORTCUT = { reportes: "G R", usuarios: "G P", uni: "G U", tutor: "G T", defensa: "⌘D", casos: "G C", curso: "G M", tablero: "G B", eval: "G E", sistema: "G S", audit: "G A" };
 const FOOT = { alumno: "El tutor nunca te da la solución completa: te guía hasta que la encuentres.",
   consejero: "Cada decisión queda registrada en la auditoría.", docente: "Solo ves datos agregados de tu curso.",
   admin: "Los alumnos aparecen con un código, nunca con su nombre." };
@@ -169,6 +169,13 @@ async function boot() {
   await go(ok ? wanted : first, { focus: false });
 }
 
+document.querySelectorAll("[data-pick]").forEach((t) => t.addEventListener("click", (ev) => {
+  ev.preventDefault();
+  const b = document.querySelector(`[data-demo="${t.dataset.pick}"]`);
+  if (b) b.click();
+  $("ingresar").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+  setTimeout(() => $("lg-pass").focus({ preventScroll: true }), REDUCED ? 0 : 350);
+}));
 document.querySelectorAll("[data-demo]").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll("[data-demo]").forEach((x) => x.classList.toggle("on", x === b));
   $("lg-user").value = b.dataset.demo; $("lg-pass").focus();
@@ -240,7 +247,49 @@ async function loadUni() {
   $("al-apoyo").classList.toggle("hidden", !r.apoyo_aprobado);
   if (r.apoyo_aprobado) { $("al-apoyo-nombre").textContent = r.apoyo_aprobado.nombre; $("al-apoyo-texto").textContent = r.apoyo_aprobado.que_es; }
   $("al-bienvenida").classList.toggle("hidden", !r.bienvenida);
+  loadBecas().catch(() => { $("al-becas-nota").textContent = "No se pudieron cargar las becas."; });
   if (!$("chat-log").childElementCount) addBot({ respuesta: "Hola, soy el asistente de KALLPA. Pregúntame por un trámite, tu avance o cómo te sientes." });
+}
+let REPORTE = null;
+async function loadReportes() {
+  const r = await api("/api/admin/reporte");
+  REPORTE = { data: r, graphs: window.KCharts.build(r) };
+  const ev = r.evidencias || {};
+  const box = $("rp-ev"); box.replaceChildren();
+  const items = [["Versión", ev.version], ["Base de datos", ev.base_de_datos && ev.base_de_datos.tipo],
+    ["IA", (ev.ia && ev.ia.cadena || []).join(" → ")], ["Pruebas", ev.pruebas ? `${ev.pruebas.internas} internas · ${ev.pruebas.navegador} en navegador` : "—"],
+    ["Acciones auditadas (30 días)", Object.values(ev.auditoria_30_dias || {}).reduce((a, b) => a + b, 0)]];
+  items.forEach(([k, v]) => { const d = el("div", "rep-ev-item"); d.append(el("span", "muted small", k), el("b", "", String(v ?? "—"))); box.append(d); });
+  const grid = $("rp-grid"); grid.replaceChildren();
+  if (!REPORTE.graphs.length) grid.append(el("p", "muted", "Aún no hay evaluación guardada. Ejecuta la evaluación para ver los gráficos."));
+  REPORTE.graphs.forEach((g) => window.KCharts.card(grid, g));
+}
+$("rp-xls").addEventListener("click", () => {
+  if (!REPORTE) return;
+  window.KCharts.toExcel(window.KCharts.excelSheets(REPORTE.data, REPORTE.graphs), "kallpa-reporte-datos");
+});
+$("rp-json").addEventListener("click", () => {
+  if (!REPORTE) return;
+  const d = REPORTE.data;
+  window.KCharts.toJSON({ generado: d.generado, evidencias: d.evidencias, evaluacion: d.evaluacion }, "kallpa-evidencias-tecnicas");
+});
+async function loadBecas() {
+  const r = await api("/api/alumno/becas");
+  const ul = $("al-becas"); ul.replaceChildren();
+  r.puedes.forEach((b) => {
+    const li = el("li", "beca");
+    const top = el("div", "beca-top");
+    top.append(el("b", "", b.nombre));
+    top.append(el("span", "tag " + (b.origen === "interna" ? "tag-muted" : "tag-ok"), b.origen === "interna" ? "Ejemplo" : "Pronabec"));
+    li.append(top, el("p", "small", b.razon));
+    if (b.url) {
+      const a = el("a", "small link", "Ver requisitos en la página oficial ↗");
+      a.href = b.url; a.target = "_blank"; a.rel = "noopener noreferrer"; li.append(a);
+    }
+    ul.append(li);
+  });
+  $("al-becas-nota").textContent = `Revisado el ${r.verificado}. Las convocatorias cambian: confirma en la página oficial. `
+    + `${r.despues.length} más para después y ${r.no_aplica.length} que no aplican: pregúntale al asistente.`;
 }
 function countUp(node, to) {
   if (REDUCED) { node.textContent = to; return; }
@@ -575,6 +624,10 @@ function caseRow(c, estado) {
   if (c.explicacion) d3.append(el("p", "", c.explicacion));
   if (c.referencia) d3.append(el("p", "muted", c.referencia));
   if (c.con_recordatorio) d3.append(el("p", "muted", "+ recordatorio de su trámite pendiente"));
+  if ((c.becas_sugeridas || []).length) {
+    const bx = el("p", "beca-hint"); bx.append(el("b", "", "Podría postular: "), document.createTextNode(c.becas_sugeridas.join(" · ")));
+    d3.append(bx);
+  }
   const actions = el("div", "crow-actions");
   if (estado === "propuesto") {
     const nota = el("input"); nota.placeholder = "Nota para la auditoría (opcional)"; nota.maxLength = 500; nota.setAttribute("aria-label", `Nota para ${c.estudiante_id}`);
@@ -714,17 +767,36 @@ async function showDefense(id) {
   });
   box.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "nearest" });
 }
+function fileToBase64(f) {
+  return new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",")[1] || "");
+    r.onerror = () => fail(new Error("No se pudo leer el archivo."));
+    r.readAsDataURL(f);
+  });
+}
 $("dc-subir").addEventListener("click", () => {
   const f = $("dc-archivo").files[0]; const titulo = $("dc-titulo").value.trim();
   const msg = $("dc-msg"); msg.textContent = ""; msg.className = "small";
   if (!f || titulo.length < 3) { msg.textContent = "Elige un archivo y escribe un título."; msg.className = "small err"; return; }
-  if (!/\.(md|txt)$/i.test(f.name)) { msg.textContent = "Solo archivos .md o .txt."; msg.className = "small err"; return; }
-  if (f.size > 200000) { msg.textContent = "El archivo es muy grande (máximo 200 KB)."; msg.className = "small err"; return; }
+  const esPdf = /\.pdf$/i.test(f.name);
+  if (!esPdf && !/\.(md|txt)$/i.test(f.name)) { msg.textContent = "Solo archivos PDF, .md o .txt."; msg.className = "small err"; return; }
+  if (esPdf && f.size > 10 * 1024 * 1024) { msg.textContent = "El PDF es muy grande (máximo 10 MB)."; msg.className = "small err"; return; }
+  if (!esPdf && f.size > 200000) { msg.textContent = "El archivo es muy grande (máximo 200 KB)."; msg.className = "small err"; return; }
   busy($("dc-subir"), async () => {
     try {
-      const contenido = await f.text();
-      const r = await api("/api/docente/materiales", { method: "POST", body: { curso_id: $("dc-curso").value, titulo, contenido } });
-      msg.textContent = `✓ Material subido (${r.secciones} ${r.secciones === 1 ? "sección" : "secciones"}). El tutor ya lo usa.`; msg.className = "small ok";
+      const curso_id = $("dc-curso").value;
+      let r;
+      if (esPdf) {
+        msg.textContent = "Leyendo el PDF…";
+        r = await api("/api/docente/materiales/pdf", { method: "POST", body: { curso_id, titulo, pdf_base64: await fileToBase64(f) } });
+      } else {
+        r = await api("/api/docente/materiales", { method: "POST", body: { curso_id, titulo, contenido: await f.text() } });
+      }
+      const pags = r.paginas ? ` de ${r.paginas} ${r.paginas === 1 ? "página" : "páginas"}` : "";
+      msg.textContent = `✓ Material subido${pags} (${r.secciones} ${r.secciones === 1 ? "sección" : "secciones"}). El tutor ya lo usa.`
+        + (r.recortado ? " Era muy largo: se guardó la primera parte." : "");
+      msg.className = "small ok";
       $("dc-titulo").value = ""; $("dc-archivo").value = ""; $("dc-archivo-nombre").textContent = "Ningún archivo elegido";
       await loadTeacherCourse();
     } catch (e) { msg.textContent = e.message; msg.className = "small err"; }
@@ -922,7 +994,7 @@ async function loadSistema() {
 }
 $("sis-refresh").addEventListener("click", () => busy($("sis-refresh"), () => loadSistema().catch((e) => toast(e.message))));
 
-const LOADERS = { uni: loadUni, tutor: loadTutor, defensa: loadDefensa, casos: () => loadCases("propuesto"),
+const LOADERS = { reportes: loadReportes, uni: loadUni, tutor: loadTutor, defensa: loadDefensa, casos: () => loadCases("propuesto"),
   curso: loadCurso, tablero: loadTablero, eval: loadEval, audit: loadAudit, sistema: loadSistema, usuarios: loadUsuarios };
 
 // ================================== Paleta ⌘K ==================================

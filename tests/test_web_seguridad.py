@@ -20,6 +20,8 @@ def test_cabeceras_de_seguridad(client):
     r = client.get("/")
     assert r.status_code == 200
     assert "default-src 'self'" in r.headers["content-security-policy"]
+    assert "img-src 'self' data: https://images.unsplash.com;" in r.headers["content-security-policy"]  # solo fotos, nada más externo
+    assert "script-src 'self';" in r.headers["content-security-policy"]
     assert r.headers["x-frame-options"] == "DENY"
     assert r.headers["x-content-type-options"] == "nosniff"
 

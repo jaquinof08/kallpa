@@ -21,6 +21,7 @@ from sqlalchemy import case, func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kallpa import db, llm
+from kallpa.chat import becas
 from kallpa.chat.service import Assistant, ChatSession
 from kallpa.config import REPORTS, get_settings
 from kallpa.support.allocate import Budget
@@ -357,6 +358,17 @@ def student_summary(user: CurrentUser = Depends(require("alumno"))):
     }
 
 
+@app.get("/api/alumno/becas")
+def student_scholarships(user: CurrentUser = Depends(require("alumno"))):
+    import pandas as pd
+    st = _student(user.estudiante_id)
+    if st is None:
+        raise HTTPException(404, "No hay datos de alumno vinculados a esta cuenta.")
+    m = becas.match(pd.Series(st.datos))
+    slim = lambda b: {k: b[k] for k in ("id", "nombre", "origen", "cubre", "razon", "url")}  # noqa: E731
+    return {k: [slim(b) for b in v] for k, v in m.items()} | {"verificado": becas.VERIFICADO}
+
+
 class CheckinIn(BaseModel):
     respuesta: Literal["bien", "ayuda", "hablar"]
 
@@ -524,6 +536,41 @@ def upload_material(data: MaterialIn, user: CurrentUser = Depends(require("docen
         return {"id": m.id, "secciones": len(courses.parse_markdown(contenido, titulo, "nuevo"))}
 
 
+class MaterialPdfIn(BaseModel):
+    curso_id: CursoId
+    titulo: str = Field(min_length=3, max_length=120)
+    pdf_base64: str = Field(min_length=100, max_length=14_500_000)   # ≈ 10 MB de PDF
+
+
+@app.post("/api/docente/materiales/pdf")
+def upload_material_pdf(data: MaterialPdfIn, user: CurrentUser = Depends(require("docente", "admin"))):
+    """El docente sube un PDF (sílabo, guía): se extrae solo su texto y el tutor lo cita con su página."""
+    import base64
+    import binascii
+
+    from kallpa.tutor import pdf_text
+    if not limiter.allow(f"pdf:{user.id}", 10, 60):
+        raise HTTPException(429, "Demasiadas subidas seguidas. Espera un minuto.")
+    try:
+        raw = base64.b64decode(data.pdf_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(400, "El archivo llegó dañado. Vuelve a intentarlo.") from None
+    try:
+        texto, paginas = pdf_text.extract(raw, data.titulo.strip())
+        titulo, contenido = courses.clean_material(data.titulo, texto[: courses.MAX_MATERIAL])
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    with db.session() as s:
+        _own_course(s, data.curso_id, user)
+        m = db.Material(curso_id=data.curso_id, titulo=titulo, contenido=contenido, subido_por=user.username)
+        s.add(m)
+        db.audit(s, user.username, "material_subido", data.curso_id,
+                 {"titulo": titulo, "caracteres": len(contenido), "formato": "pdf", "paginas": paginas})
+        s.commit()
+        return {"id": m.id, "paginas": paginas, "secciones": len(courses.parse_markdown(contenido, titulo, "nuevo")),
+                "recortado": len(texto) > courses.MAX_MATERIAL}
+
+
 @app.post("/api/docente/materiales/{mat_id}/quitar")
 def remove_material(mat_id: int, user: CurrentUser = Depends(require("docente", "admin"))):
     with db.session() as s:
@@ -573,6 +620,7 @@ def _case_dict(c, st) -> dict:
         "apoyo": c.apoyo, "apoyo_nombre": CATALOG[c.apoyo].nombre if c.apoyo in CATALOG else "Sin apoyo del catálogo",
         "referencia": CATALOG[c.apoyo].referencia if c.apoyo in CATALOG else "",
         "con_recordatorio": c.con_recordatorio, "explicacion": c.explicacion,
+        "becas_sugeridas": becas.suggestions_for_case(st.motivos, d),
         "beneficio_estimado": round(c.beneficio_estimado, 3), "costo_soles": c.costo_soles,
         "estado": c.estado, "checkin": c.checkin, "nota": c.nota, "decidido_por": c.decidido_por,
     }
@@ -803,12 +851,75 @@ def system_health(user: CurrentUser = Depends(require("admin"))):
     }
 
 
+# --- Reporte exportable (admin) ------------------------------------------------------------------
+def _count_tests() -> dict:
+    """Cuenta las pruebas automáticas del repositorio (funciones test_*), por tipo."""
+    import re
+    root = Path(__file__).resolve().parents[2] / "tests"
+    out = {"internas": 0, "navegador": 0}
+    if root.is_dir():
+        for f in root.rglob("test_*.py"):
+            n = len(re.findall(r"^def test_", f.read_text("utf-8", errors="ignore"), re.M))
+            out["navegador" if "e2e" in f.parts else "internas"] += n
+    return out
+
+
+@app.get("/api/admin/reporte")
+def report(user: CurrentUser = Depends(require("admin"))):
+    """Todo lo que el reporte exportable necesita: resultados medidos, datos vivos de la base y evidencias.
+    Sin datos personales: alumnos solo como conteos."""
+    import json
+    ev_path = REPORTS / "evaluacion.json"
+    ev = json.loads(ev_path.read_text("utf-8")) if ev_path.is_file() else {}
+    with db.session() as s:
+        riesgos = s.scalars(select(db.Student.riesgo)).all()
+        alertas = s.scalar(select(func.count()).select_from(db.Student).where(db.Student.alerta.is_(True))) or 0
+        casos = dict(s.execute(select(db.Case.estado, func.count()).group_by(db.Case.estado)).all())
+        gasto = dict(s.execute(select(db.Case.estado, func.sum(db.Case.costo_soles)).group_by(db.Case.estado)).all())
+        apoyos = dict(s.execute(select(db.Case.apoyo, func.count()).where(db.Case.estado == "aprobado")
+                                .group_by(db.Case.apoyo)).all())
+        deriv = dict(s.execute(select(db.WellbeingReferral.estado, func.count())
+                               .group_by(db.WellbeingReferral.estado)).all())
+        desde = datetime.now(UTC) - timedelta(days=30)
+        acciones = dict(s.execute(select(db.AuditLog.accion, func.count()).where(db.AuditLog.creado >= desde)
+                                  .group_by(db.AuditLog.accion)).all())
+        defensas = dict(s.execute(select(db.Defense.nivel_global, func.count()).group_by(db.Defense.nivel_global)).all())
+    hist = [0] * 20
+    for r in riesgos:
+        hist[min(19, int(float(r) * 20))] += 1
+    health = system_health(user)
+    reg_path = Path(__file__).resolve().parents[2] / "artifacts" / "entrenamiento.json"
+    entrenamiento = json.loads(reg_path.read_text("utf-8")) if reg_path.is_file() else None
+    return {
+        "generado": datetime.now(UTC).isoformat(),
+        "evaluacion": {k: ev.get(k) for k in ("deteccion", "apoyos", "tutor", "datos_reales", "oulad", "tutor_real")},
+        "vivo": {
+            "alumnos": len(riesgos), "con_alerta": alertas,
+            "riesgo_histograma": [{"desde": 5 * i, "hasta": 5 * i + 5, "alumnos": n} for i, n in enumerate(hist)],
+            "casos_por_estado": casos, "soles_por_estado": {k: round(v or 0, 2) for k, v in gasto.items()},
+            "presupuesto": Budget().soles, "apoyos_aprobados": apoyos, "derivaciones": deriv,
+            "defensas": {str(k or "sin_responder"): v for k, v in defensas.items()},
+        },
+        "evidencias": {
+            "version": health["version"], "entorno": health["entorno"], "base_de_datos": health["base_de_datos"],
+            "ia": {k: health["ia"][k] for k in ("cadena", "groq_configurado", "modelo")},
+            "pruebas": _count_tests(), "auditoria_30_dias": acciones, "entrenamiento": entrenamiento,
+        },
+    }
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return FileResponse(STATIC / "favicon.svg", media_type="image/svg+xml")
+
+
+@app.get("/reporte", include_in_schema=False)
+def report_page():
+    """Reporte imprimible (Guardar como PDF). Los datos los pide la página a /api/admin/reporte con la sesión."""
+    return FileResponse(STATIC / "reporte.html")
 
 
 @app.api_route("/", methods=["GET", "HEAD"])
