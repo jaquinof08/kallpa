@@ -924,4 +924,11 @@ def report_page():
 
 @app.api_route("/", methods=["GET", "HEAD"])
 def index():
+    """Web nueva (código en web/, compilada en static/nueva)."""
+    return FileResponse(STATIC / "nueva" / "index.html")
+
+
+@app.api_route("/sistema", methods=["GET", "HEAD"])
+def system_page():
+    """Sistema con cuentas, tutor y base de datos."""
     return FileResponse(STATIC / "index.html")

@@ -85,3 +85,7 @@ kallpa/
   eval/                  evaluación frente a EduAgent y 50 mensajes trampa
   docs_uni/              reglamento SIMULADO de la universidad (para el asistente de trámites)
 ```
+
+## Web
+
+La página de inicio (`/`) es la web nueva, una maqueta con datos de muestra: su código está en [web/](web/LEEME.md). El sistema con cuentas, tutor y base de datos está en `/sistema`.

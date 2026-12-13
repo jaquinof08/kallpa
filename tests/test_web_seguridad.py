@@ -115,3 +115,11 @@ def test_evaluacion_pendiente_no_rompe_la_pagina(client, tmp_path, monkeypatch):
     login(client, "admin1")
     r = client.get("/api/admin/evaluacion", headers=H)
     assert r.status_code == 200 and r.json()["disponible"] is False
+
+
+def test_web_nueva_y_sistema(client):
+    import re
+    inicio = client.get("/").text
+    archivos = re.findall(r'(?:src|href)="(/static/nueva/[^"]+)"', inicio)
+    assert archivos and all(client.get(a).status_code == 200 for a in archivos)
+    assert 'id="login-form"' in client.get("/sistema").text

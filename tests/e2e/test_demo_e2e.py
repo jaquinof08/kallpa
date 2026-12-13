@@ -53,7 +53,7 @@ def _page(browser, problems, viewport=DESKTOP):
 
 
 def _login(page, user):
-    page.goto(BASE)
+    page.goto(BASE + "/sistema")
     page.click(f'[data-demo="{user}"]')
     assert page.input_value("#lg-user") == user
     page.fill("#lg-pass", PASSWORD)
@@ -84,7 +84,7 @@ def _no_overflow(page):
 
 def test_entrada_y_error_de_contrasena(browser, problems):
     page = _page(browser, problems)
-    page.goto(BASE)
+    page.goto(BASE + "/sistema")
     page.fill("#lg-user", "alumno1")
     page.fill("#lg-pass", "incorrecta-123")
     page.click("#lg-submit")
@@ -322,7 +322,7 @@ def test_accesibilidad_basica(browser, problems):
                                        ("docente1", ["curso", "tablero"]), ("admin1", ["eval", "audit", "usuarios", "reportes"])])
 def test_celular_menu_inferior_y_sin_desborde(browser, problems, user, secs):
     page = _page(browser, problems, PHONE)
-    page.goto(BASE)
+    page.goto(BASE + "/sistema")
     _no_overflow(page)
     _login(page, user)
     assert page.is_visible("#bottomnav") and not page.is_visible("#rail")
@@ -349,7 +349,7 @@ def _pdf_bytes(paginas):
 
 def test_portada_accesos_eligen_el_rol(browser, problems):
     page = _page(browser, problems)
-    page.goto(BASE)
+    page.goto(BASE + "/sistema")
     assert "ficticia" in page.inner_text(".ut-util").lower() and "ficticios" in page.inner_text(".ut-notice").lower()
     assert page.locator(".ut-tile").count() == 4
     page.click('.ut-tile[data-pick="docente1"]')
@@ -443,4 +443,17 @@ def test_alumno_ve_becas_con_enlace_oficial(browser, problems):
     page.click('[data-ask="¿A qué becas puedo postular?"]')
     txt = _wait_bot(page, "chat-log", n)
     assert "No aplican a tu caso" in txt and "Beca Permanencia" in txt
+    assert not problems
+
+
+def test_web_nueva_en_el_inicio(browser, problems):
+    for size in (None, PHONE):
+        page = _page(browser, problems, size) if size else _page(browser, problems)
+        page.goto(BASE)
+        page.wait_for_selector("h1")
+        assert "Encuentra tu fuerza" in page.inner_text("h1")
+        _no_overflow(page)
+        page.goto(BASE + "/#/ingresar")
+        page.click('a[href="/sistema"]')
+        page.wait_for_selector("#view-login:not(.hidden)")
     assert not problems

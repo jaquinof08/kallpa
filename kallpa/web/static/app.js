@@ -195,7 +195,7 @@ $("logout").addEventListener("click", () => busy($("logout"), async () => {
   try { await api("/api/logout", { method: "POST" }); } catch (_) { /* sesión ya cerrada */ }
   ["chat-log", "tutor-log", "cs-cases"].forEach((id) => $(id).replaceChildren());
   tutorState.step = 0; renderLadder(0); $("lg-pass").value = "";
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", "/sistema");
   await boot();
 }));
 
