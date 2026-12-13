@@ -9,7 +9,6 @@ Se ejecuta solo si hay un servidor de prueba:
 from __future__ import annotations
 
 import os
-import re
 
 import pytest
 
@@ -46,10 +45,27 @@ def _page(browser, problems, viewport=DESKTOP):
     # para que el resultado no dependa de internet.
     ctx.route("https://images.unsplash.com/**", lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=_FOTO))
     page = ctx.new_page()
+    page.pendientes = set()
+    page.on("request", lambda q: page.pendientes.add(q))
+    page.on("requestfinished", lambda q: page.pendientes.discard(q))
+    page.on("requestfailed", lambda q: page.pendientes.discard(q))
     page.on("pageerror", lambda e: problems.append(f"JS: {e}"))
     page.on("console", lambda m: m.type == "error" and problems.append(f"consola: {m.text}"))
     page.on("response", lambda r: r.status >= 500 and problems.append(f"HTTP {r.status} {r.url}"))
     return page
+
+
+def _quieta(page, timeout=15000):
+    """Espera a que la página termine de pedir datos: en un servidor lento, pulsar antes hace fallar la prueba."""
+    import time
+    end = time.time() + timeout / 1000
+    calma = 0
+    while time.time() < end:
+        page.wait_for_timeout(50)
+        calma = 0 if page.pendientes else calma + 1
+        if calma >= 3:
+            return
+    raise AssertionError(f"peticiones sin terminar: {[q.url for q in page.pendientes]}")
 
 
 def _login(page, user):
@@ -59,6 +75,7 @@ def _login(page, user):
     page.fill("#lg-pass", PASSWORD)
     page.click("#lg-submit")
     page.wait_for_selector("#app:not(.hidden)")
+    _quieta(page)
 
 
 def _until(page, js, timeout=15000):
@@ -99,14 +116,16 @@ def test_alumno_universidad_tutor_y_defensa(browser, problems):
     _login(page, "alumno1")
     # Mi universidad: avance, sugerencias y asistente
     page.wait_for_selector("#sec-uni:not(.hidden)")
-    assert re.search(r"\d+", page.inner_text("#al-pct"))
+    _until(page, "/\\d/.test(document.getElementById('al-pct').textContent)")
     n = page.locator("#chat-log .msg.bot").count()
     page.click('[data-ask="¿Hasta cuándo puedo retirarme de un curso?"]')
     assert "semana" in _wait_bot(page, "chat-log", n).lower()
 
     # Tutor: escalera de 5 pasos
     page.click('#rail [data-go="tutor"]')
+    _quieta(page)
     page.wait_for_selector("#sec-tutor:not(.hidden)")
+    page.wait_for_selector("#tutor-log .msg.bot")  # el saludo llega después de los cursos: no contarlo como respuesta
     for msg, paso in [("Tengo que sumar los números pares de una lista, ¿cómo empiezo?", "1"),
                       ("Recibe una lista de enteros y devuelve la suma; si está vacía devuelve 0", "2"),
                       ("Prefiero recorrer una sola vez e ir acumulando porque es más claro", "3"),
@@ -132,6 +151,7 @@ def test_alumno_universidad_tutor_y_defensa(browser, problems):
     page.fill("#tutor-code", CODE_BIEN)
     page.click("#go-defensa")
     page.wait_for_selector("#sec-defensa:not(.hidden)")
+    _quieta(page)
     page.fill("#df-ejercicio", "Lab 4 – promedio")
     assert "promedio" in page.input_value("#df-codigo")
     page.click("#df-go")
@@ -148,6 +168,7 @@ def test_alumno_universidad_tutor_y_defensa(browser, problems):
 
     # Retención: pedir ayuda llega al consejero
     page.click('#rail [data-go="uni"]')
+    _quieta(page)
     n = page.locator("#chat-log .msg.bot").count()
     page.fill("#chat-msg", "Quiero dejar la universidad")
     page.click("#chat-form button[type=submit]")
@@ -235,10 +256,12 @@ def test_docente_sube_material_y_ve_defensas(browser, problems, tmp_path):
     assert q.inner_text() == "¿Quitar?"
     q.click()
     _until(page, "document.getElementById('toast').textContent.includes('quitado')")
+    _quieta(page)  # la lista se vuelve a cargar al quitar el material
     if page.locator("#dc-defensas .linkbtn").count():
         page.locator("#dc-defensas .linkbtn").first.click()
         page.wait_for_selector("#dc-defensa:not(.hidden) pre")
     page.click('#rail [data-go="tablero"]')
+    _quieta(page)
     page.wait_for_selector("#dc-bars .bar")
     page.uncheck("#dc-ejemplos")
     page.wait_for_timeout(600)
@@ -254,10 +277,12 @@ def test_admin_evaluacion_y_auditoria(browser, problems):
     else:
         assert "evaluate" in page.inner_text("#ad-eval")
     page.click('#rail [data-go="sistema"]')
+    _quieta(page)
     page.wait_for_selector("#sis-stats .stat")
     assert "OK" in page.inner_text("#sis-stats")
     page.click("#sis-refresh")
     page.click('#rail [data-go="audit"]')
+    _quieta(page)
     page.wait_for_selector("#ad-audit li")
     assert not problems
 
@@ -269,10 +294,12 @@ def test_admin_crea_alumno_y_primera_entrada(browser, problems):
     page = _page(browser, problems)
     _login(page, "admin1")
     page.click('#rail [data-go="usuarios"]')
+    _quieta(page)
     page.wait_for_selector("#usu-lista li")
     page.fill("#usu-user", user)
     page.click("#usu-crear")
     page.wait_for_selector("#usu-clave:not(.hidden) code")
+    _quieta(page)
     temp = page.inner_text("#usu-clave code").strip()
     assert temp.startswith("Kallpa-") and user in page.inner_text("#usu-lista")
     page.click("#logout")
@@ -288,7 +315,7 @@ def test_admin_crea_alumno_y_primera_entrada(browser, problems):
     assert page.locator("#ck-reglas li.ok").count() == 3
     page.click("#ck-submit")
     page.wait_for_selector("#sec-uni:not(.hidden)")
-    assert "ciclo 1" in page.inner_text("#al-info")
+    _until(page, "document.getElementById('al-info').textContent.includes('ciclo 1')")  # llega de la API
     assert not problems
 
 
@@ -300,6 +327,7 @@ def test_accesibilidad_basica(browser, problems):
         _login(page, user)
         for sec in page.evaluate("[...document.querySelectorAll('#rail [data-go]')].map(b => b.dataset.go)"):
             page.click(f'#rail [data-go="{sec}"]')
+            _quieta(page)
             page.wait_for_timeout(700)
             bad = page.evaluate("""() => {
               const vis = (e) => e.offsetParent !== null;
@@ -328,6 +356,7 @@ def test_celular_menu_inferior_y_sin_desborde(browser, problems, user, secs):
     assert page.is_visible("#bottomnav") and not page.is_visible("#rail")
     for s in secs:
         page.click(f'#bottomnav [data-go="{s}"]')
+        _quieta(page)
         page.wait_for_selector(f"#sec-{s}:not(.hidden)")
         page.wait_for_timeout(500)
         _no_overflow(page)
@@ -364,6 +393,7 @@ def test_admin_reportes_exporta_png_csv_excel_y_pdf(browser, problems, tmp_path)
     page.context.set_default_timeout(20000)
     _login(page, "admin1")
     page.click('#rail [data-go="reportes"]')
+    _quieta(page)
     page.wait_for_selector("#rp-grid .rep-card svg")
     # Siempre hay gráficos de datos vivos (2); con la evaluación ya corrida aparecen además los de resultados medidos.
     assert page.locator("#rp-grid .rep-card").count() >= 2
