@@ -484,6 +484,49 @@ def test_web_nueva_en_el_inicio(browser, problems):
         assert "Encuentra tu fuerza" in page.inner_text("h1")
         _no_overflow(page)
         page.goto(BASE + "/#/ingresar")
-        page.click('a[href="/sistema"]')
-        page.wait_for_selector("#view-login:not(.hidden)")
+        page.wait_for_selector(".mirar a")
+        _no_overflow(page)
+    assert not problems
+
+
+def test_web_nueva_crea_alumno_de_primer_ciclo(browser, problems):
+    """Desde la web nueva: el admin crea la cuenta y el alumno entra con ella, cambia la clave y está en ciclo 1."""
+    import secrets
+    user = "web" + secrets.token_hex(3)
+
+    def entrar(page, usuario, clave):
+        page.goto(BASE + "/#/ingresar")
+        page.fill('input[autocomplete="username"]', usuario)
+        page.fill('input[type="password"]', clave)
+        page.click(".ingreso form button")
+
+    page = _page(browser, problems)
+    page.goto(BASE + "/#/cuentas")
+    page.wait_for_selector(".permiso")   # sin sesión no se puede crear nada
+    page.click(".cabecera .entrar")      # y Salir funciona aunque no haya sesión
+    page.wait_for_selector(".mirar a")
+    entrar(page, "admin1", PASSWORD)
+    page.wait_for_selector(".campos option >> nth=4", state="attached")
+    page.fill(".campos input", "Con Espacio")
+    page.click(".campos .boton")
+    assert "sin espacios" in page.inner_text(".campos .error")
+    page.fill(".campos input", user)
+    page.click(".campos .boton")
+    temp = page.inner_text(".temporal code")
+    assert temp.startswith("Kallpa-")
+    _quieta(page)
+    assert user in page.inner_text(".filas")
+    page.click(".cabecera .entrar")   # Salir cierra la sesión de verdad
+    page.wait_for_selector(".mirar a")
+    page.goto(BASE + "/#/cuentas")
+    page.wait_for_selector(".permiso")
+
+    alumno = _page(browser, problems, PHONE)
+    entrar(alumno, user, temp)
+    alumno.wait_for_selector("#view-clave:not(.hidden)")
+    alumno.fill("#ck-actual", temp)
+    alumno.fill("#ck-nueva", "Mi-clave-propia-2026")
+    alumno.fill("#ck-repite", "Mi-clave-propia-2026")
+    alumno.click("#ck-submit")
+    _until(alumno, "document.getElementById('al-info').textContent.includes('ciclo 1')")
     assert not problems

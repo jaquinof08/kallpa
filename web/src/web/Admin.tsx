@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { DownloadSimple, Printer } from "@phosphor-icons/react";
 import { bajarCsv } from "./bajar";
 import { Barra } from "./piezas";
@@ -26,33 +26,6 @@ export function Resultados() {
     <section><h2 className="subtitulo">Detectar a tiempo, con datos simulados</h2><p className="nota-prueba">Da menos alertas y acierta más, pero EduAgent encuentra a más alumnos en riesgo. Prueba con 1448 alumnos.</p><Tabla nombre="Detección con datos simulados" cabeza={CABEZA} filas={DETECCION} mejor={0} /></section>
     <section><h2 className="subtitulo">Trato parejo y confianza</h2><p className="nota-prueba">La brecha compara las falsas alarmas de noche y de mañana: mientras más cerca de cero, más parejo. El error dice cuánto se aleja el riesgo que anuncia del que ocurre.</p><Tabla nombre="Trato parejo y confianza" cabeza={PAREJO_CABEZA} filas={PAREJO} mejor={0} /></section>
     <section><h2 className="subtitulo">Detectar a tiempo, con datos reales</h2><p className="nota-prueba">Con 26 301 matrículas de la Open University, añadir el cambio personal no mejoró al modelo de actividad total. Conviene decirlo así.</p><Tabla nombre="Detección con datos reales" cabeza={["Sistema", "AUC, de 0.5 a 1", "Aciertos entre las alertas", "Falsas alarmas a quien ya entraba poco"]} filas={REAL} mejor={2} /><p className="nota-prueba">Fuente: OULAD, Kuzilek, Hlosta y Zdrahal (2017), CC BY 4.0.</p></section>
-  </div>;
-}
-
-const CARRERAS = ["Administración", "Contabilidad", "Derecho", "Enfermería", "Ingeniería de Sistemas", "Psicología"];
-type Cuenta = { usuario: string; rol: string; estado: string };
-const CUENTAS: Cuenta[] = [{ usuario: "diego.prueba", rol: "Alumno", estado: "Activa" }, { usuario: "alumna.prueba", rol: "Alumno", estado: "Debe crear su contraseña" }, { usuario: "docente.prueba", rol: "Docente", estado: "Activa" }, { usuario: "consejero.prueba", rol: "Consejero", estado: "Bloqueada por intentos fallidos" }];
-const LETRAS = "abcdefghjkmnpqrstuvwxyz23456789";
-const clave = () => "Demo-" + [0, 1, 2].map(() => [...crypto.getRandomValues(new Uint8Array(4))].map((n) => LETRAS[n % LETRAS.length]).join("")).join("-");
-
-export function Cuentas() {
-  const [lista, setLista] = useState(CUENTAS), [usuario, setUsuario] = useState(""), [rol, setRol] = useState("Alumno"), [carrera, setCarrera] = useState(CARRERAS[0]), [error, setError] = useState(""), [nueva, setNueva] = useState<[string, string] | null>(null), [seguro, setSeguro] = useState(""), [copiada, setCopiada] = useState(false);
-  const dar = (u: string) => { setNueva([u, clave()]); setCopiada(false); setSeguro(""); };
-  const crear = (e: FormEvent) => {
-    e.preventDefault();
-    if (!/^[a-z][a-z0-9_.-]{2,39}$/.test(usuario)) return setError("Usa entre 3 y 40 minúsculas, números, puntos o guiones. Empieza con una letra.");
-    if (lista.some((c) => c.usuario === usuario)) return setError("Ese usuario ya existe.");
-    setLista([{ usuario, rol: rol === "Alumno" ? `Alumno, ${carrera}` : rol, estado: "Debe crear su contraseña" }, ...lista]); dar(usuario); setUsuario(""); setError("");
-  };
-  return <div className="pagina ancho">
-    <header className="entrada"><h1>Cuentas</h1><p>No se guardan nombres reales, solo un usuario y un código. Las cuentas de esta prueba no sirven para entrar.</p></header>
-    <div className="mesa">
-      <ul className="filas">{lista.map((c) => <li key={c.usuario}><div><h3>{c.usuario}</h3><p>{c.rol}</p></div><span className={`etiqueta${c.estado === "Activa" ? "" : " ojo"}`}>{c.estado}</span><button className="enlace" onBlur={() => setSeguro("")} onClick={() => { if (seguro !== c.usuario) return setSeguro(c.usuario); setLista(lista.map((x) => x === c ? { ...c, estado: "Debe crear su contraseña" } : x)); dar(c.usuario); }}>{seguro === c.usuario ? "Sí, cambiar" : "Nueva clave"}<span className="oculto"> para {c.usuario}</span></button></li>)}</ul>
-      <aside className="columna">
-        <div role="status">{nueva && <section className="tarjeta temporal"><h2>Clave temporal de {nueva[0]}</h2><code>{nueva[1]}</code><button className="boton claro" onClick={() => navigator.clipboard.writeText(nueva[1]).then(() => setCopiada(true), () => setCopiada(false))}>{copiada ? "Copiada" : "Copiar"}</button><p>Se muestra una sola vez y vence en 72 horas. Entrégala en persona.</p></section>}</div>
-        <form className="tarjeta campos" onSubmit={crear} noValidate><h2>Crear una cuenta</h2><label>Usuario<input value={usuario} autoComplete="off" autoCapitalize="off" onChange={(e) => { setUsuario(e.target.value.toLowerCase()); setError(""); }} /></label><label>Rol<select value={rol} onChange={(e) => setRol(e.target.value)}>{["Alumno", "Docente", "Consejero", "Administrador"].map((r) => <option key={r}>{r}</option>)}</select></label>{rol === "Alumno" && <label>Carrera<select value={carrera} onChange={(e) => setCarrera(e.target.value)}>{CARRERAS.map((c) => <option key={c}>{c}</option>)}</select></label>}<p className="error" role="alert">{error}</p><button className="boton">Crear cuenta</button></form>
-      </aside>
-    </div>
   </div>;
 }
 

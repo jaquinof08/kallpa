@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { ChalkboardTeacher, GearSix, HandHeart, Student } from "@phosphor-icons/react";
+import { api, type Sesion } from "./api";
 import { Foto } from "./Foto";
 import { Marca } from "./Marca";
 import { BotonTema } from "./Tema";
@@ -7,22 +8,31 @@ import { BotonTema } from "./Tema";
 const ROLES = [["#/ciclo", "Alumno", Student], ["#/consejero", "Consejero", HandHeart], ["#/curso", "Docente", ChalkboardTeacher], ["#/resultados", "Administrador", GearSix]] as const;
 
 export function Ingreso() {
-  const [rol, setRol] = useState<string>("#/ciclo"), entrar = (e: FormEvent) => { e.preventDefault(); location.hash = rol; };
+  const [usuario, setUsuario] = useState(""), [clave, setClave] = useState(""), [error, setError] = useState(""), [enviando, setEnviando] = useState(false);
+  const entrar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!usuario.trim() || !clave) return setError("Escribe tu usuario y tu contraseña.");
+    setEnviando(true); setError("");
+    try {
+      const s = await api<Sesion>("/api/login", { username: usuario.trim().toLowerCase(), password: clave });
+      // Las cuentas viven en /sistema, que también pide cambiar la clave temporal.
+      if (s.role === "admin" && !s.debe_cambiar) location.hash = "#/cuentas"; else location.assign("/sistema");
+    } catch (x) { setError((x as Error).message); setClave(""); setEnviando(false); }
+  };
   return <main className="ingreso">
     <div className="retrato"><Foto foto="campus" pos={[0.5, 0.12]} alt="Campus Lima Sur de la Universidad Autónoma del Perú" /></div>
     <div>
       <div className="arriba"><Marca /><BotonTema /></div>
-      <form autoComplete="off" onSubmit={entrar}>
+      <form onSubmit={entrar} noValidate>
         <h1>Ingresar</h1>
         <p>Proyecto académico para la Universidad Autónoma del Perú. No es su campus virtual.</p>
-        <fieldset><legend>¿Con qué rol quieres entrar?</legend>{ROLES.map(([h, t, Icono]) => <label key={h}><input type="radio" name="rol" value={h} checked={rol === h} onChange={() => setRol(h)} /><Icono size={24} />{t}</label>)}</fieldset>
-        <label>Usuario<input type="text" /></label>
-        <label>Contraseña<input type="password" autoComplete="off" /></label>
-        <div><button className="boton">Entrar</button></div>
-        <small>Esta pantalla es una prueba. Entra sin escribir tus datos: no se envían ni se guardan.</small>
+        <label>Usuario<input value={usuario} autoComplete="username" autoCapitalize="none" spellCheck={false} onChange={(e) => { setUsuario(e.target.value); setError(""); }} /></label>
+        <label>Contraseña<input type="password" autoComplete="current-password" value={clave} onChange={(e) => { setClave(e.target.value); setError(""); }} /></label>
+        <p className="error" role="alert">{error}</p>
+        <div><button className="boton" disabled={enviando}>{enviando ? "Entrando" : "Entrar"}</button></div>
+        <small>Si te dieron una clave temporal, escríbela aquí. Después crearás tu propia contraseña.</small>
       </form>
-      <div className="real"><p>¿Tienes una cuenta de prueba? El sistema con tutor de IA y base de datos funciona aparte.</p><a className="boton claro" href="/sistema">Abrir el sistema</a></div>
-      <p>¿Te dieron una clave temporal? <a className="enlace" href="#/clave">Crea tu contraseña</a></p>
+      <nav className="mirar" aria-labelledby="mirar"><p id="mirar">¿No tienes cuenta? Mira con datos de muestra cómo lo ve cada persona.</p><div>{ROLES.map(([h, t, Icono]) => <a key={h} href={h}><Icono size={24} />{t}</a>)}</div></nav>
     </div>
   </main>;
 }

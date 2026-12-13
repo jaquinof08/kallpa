@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Auditoria, Cuentas, Resultados, Sistema } from "./Admin";
+import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from "react";
+import { Auditoria, Resultados, Sistema } from "./Admin";
+import { api, type Sesion } from "./api";
+import { Cuentas } from "./Cuentas";
 import { Apoyos } from "./Apoyos";
 import { Buscador, type Entrada } from "./Buscador";
 import { Chat } from "./Chat";
-import { Clave } from "./Clave";
 import { Consejero } from "./Consejero";
 import { Defensa } from "./Defensa";
 import { Curso, Tablero } from "./Docente";
@@ -22,7 +23,7 @@ const PAGINAS: Record<string, [string, () => ReactNode]> = {
   "#/consejero": ["Casos", () => <Consejero />], "#/curso": ["Mi curso", () => <Curso />], "#/tablero": ["Mi grupo", () => <Tablero />],
   "#/resultados": ["Resultados", () => <Resultados />], "#/cuentas": ["Cuentas", () => <Cuentas />], "#/sistema": ["Sistema", () => <Sistema />], "#/registro": ["Registro", () => <Auditoria />],
   "#/reportes": ["Reportes", () => <Reportes />], "#/bienvenida": ["Historias de bienvenida", () => <Bienvenida />], "#/evidencia": ["En qué se basa", () => <Evidencia />], "#/privacidad": ["Tus datos y la IA", () => <Privacidad />],
-  "#/ingresar": ["Ingresar", () => <Ingreso />], "#/clave": ["Crear contraseña", () => <Clave />],
+  "#/ingresar": ["Ingresar", () => <Ingreso />],
 };
 const ALUMNO = ["#/", "#/ciclo", "#/apoyos", "#/tutor", "#/defensa", "#/asistente"];
 const MENUS = [ALUMNO, ["#/consejero"], ["#/curso", "#/tablero"], ["#/resultados", "#/reportes", "#/cuentas", "#/sistema", "#/registro"]];
@@ -33,7 +34,13 @@ const MAS: Entrada[] = [["Pedir una beca", "#/apoyos", "becas pronabec credito d
   ...TEMAS.map((t): Entrada => [`Repasar ${t.nombre.toLowerCase()}`, "#/tutor", `?Explícame el tema ${t.nombre.toLowerCase()}`])];
 
 function Cabecera({ ruta }: { ruta: string }) {
-  const [abierto, setAbierto] = useState(false), boton = useRef<HTMLButtonElement>(null), menu = menuDe(ruta), personal = menu !== ALUMNO, texto = personal ? "Salir" : "Ingresar";
+  const [abierto, setAbierto] = useState(false), boton = useRef<HTMLButtonElement>(null), menu = menuDe(ruta), personal = menu !== ALUMNO, [fallo, setFallo] = useState(false), texto = !personal ? "Ingresar" : fallo ? "Reintentar salir" : "Salir";
+  // Cierra la sesión real, si la hay, antes de dejar la pantalla.
+  const salir = async (e: MouseEvent) => {
+    if (!personal) return;
+    e.preventDefault();
+    try { if ((await api<Sesion>("/api/sesion")).conectado) await api("/api/logout", {}); setFallo(false); location.hash = "#/ingresar"; } catch { setFallo(true); }
+  };
   useEffect(() => setAbierto(false), [ruta]);
   useEffect(() => {
     if (!abierto) return;
@@ -47,10 +54,10 @@ function Cabecera({ ruta }: { ruta: string }) {
       <nav className="enlaces" aria-label="Principal">{menu.map((h) => <a key={h} href={h} aria-current={h === ruta ? "page" : undefined}>{PAGINAS[h][0]}</a>)}</nav>
       <Buscador entradas={[...menu.map((h) => [PAGINAS[h][0], h] as const), ...(personal ? [] : MAS)]} preguntar={!personal} />
       <BotonTema />
-      <a className="boton chico entrar" href="#/ingresar">{texto}</a>
+      <a className="boton chico entrar" href="#/ingresar" onClick={salir}>{texto}</a>
       <button ref={boton} className="boton-menu" aria-expanded={abierto} aria-controls="menu" aria-label={abierto ? "Cerrar el menú" : "Abrir el menú"} onClick={() => setAbierto(!abierto)}><i /><i /></button>
     </header>
-    {abierto && <nav id="menu" className="panel" aria-label="Menú">{menu.map((h, i) => <a key={h} href={h} style={{ animationDelay: `${i * 60}ms` }} aria-current={h === ruta ? "page" : undefined} onClick={() => setAbierto(false)}>{PAGINAS[h][0]}</a>)}<a className="boton" style={{ animationDelay: "340ms" }} href="#/ingresar">{texto}</a></nav>}
+    {abierto && <nav id="menu" className="panel" aria-label="Menú">{menu.map((h, i) => <a key={h} href={h} style={{ animationDelay: `${i * 60}ms` }} aria-current={h === ruta ? "page" : undefined} onClick={() => setAbierto(false)}>{PAGINAS[h][0]}</a>)}<a className="boton" style={{ animationDelay: "340ms" }} href="#/ingresar" onClick={salir}>{texto}</a></nav>}
   </>;
 }
 
@@ -62,7 +69,7 @@ export function Web() {
     return () => removeEventListener("hashchange", f);
   }, []);
   useEffect(() => { document.title = `${PAGINAS[ruta]?.[0] ?? "Página no encontrada"} | Proyecto para la Autónoma`; }, [ruta]);
-  if (ruta === "#/ingresar" || ruta === "#/clave") return PAGINAS[ruta][1]();
+  if (ruta === "#/ingresar") return PAGINAS[ruta][1]();
   const pagina = PAGINAS[ruta]?.[1]() ?? <section className="perdida ancho"><h1>Esta página no existe</h1><p>Puede que el enlace esté mal escrito.</p><a className="boton" href="#/">Volver al inicio</a></section>;
   return <>
     <button className="saltar" onClick={() => main.current?.focus()}>Ir al contenido</button>

@@ -1,6 +1,6 @@
 # Web nueva (página de inicio)
 
-React, Vite y TypeScript. Es una maqueta: usa datos de muestra y no llama a la API.
+React, Vite y TypeScript. Ingresar y Cuentas usan la API real; las demás pantallas muestran datos de muestra.
 
 - `/` muestra esta web.
 - `/sistema` muestra el sistema que sí funciona (cuentas, tutor con IA y base de datos), en `kallpa/web/static/index.html`.
