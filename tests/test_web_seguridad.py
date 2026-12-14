@@ -20,7 +20,7 @@ def test_cabeceras_de_seguridad(client):
     r = client.get("/")
     assert r.status_code == 200
     assert "default-src 'self'" in r.headers["content-security-policy"]
-    assert "img-src 'self' data: https://images.unsplash.com;" in r.headers["content-security-policy"]  # solo fotos, nada más externo
+    assert "img-src 'self' data:;" in r.headers["content-security-policy"]  # nada externo
     assert "script-src 'self';" in r.headers["content-security-policy"]
     assert r.headers["x-frame-options"] == "DENY"
     assert r.headers["x-content-type-options"] == "nosniff"
@@ -122,4 +122,4 @@ def test_web_nueva_y_sistema(client):
     inicio = client.get("/").text
     archivos = re.findall(r'(?:src|href)="(/static/nueva/[^"]+)"', inicio)
     assert archivos and all(client.get(a).status_code == 200 for a in archivos)
-    assert 'id="login-form"' in client.get("/sistema").text
+    assert 'id="app"' in client.get("/sistema").text

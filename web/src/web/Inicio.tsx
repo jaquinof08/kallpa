@@ -12,7 +12,7 @@ const FRASE = ["La máquina avisa.", "Decide una persona."];
 const DUDAS = [
   ["¿El tutor me hace la tarea?", "No. Te pregunta, te da pistas con el material de tu curso y te muestra un ejemplo parecido. La solución la escribes tú."],
   ["Si debo una cuota, ¿me marcan como alumno en riesgo?", "No. Una deuda por sí sola nunca genera un aviso. Si siempre pagas a fin de ciclo, el sistema lo toma como tu costumbre."],
-  ["¿Quién ve mis datos?", "Tu caso lo ve el consejero. Tu docente solo ve qué temas cuestan más en el grupo. Tu nombre, DNI y correo se ocultan antes de consultar a la IA."],
+  ["¿Quién ve mis datos?", "Tu caso lo ve el consejero. Tu docente solo ve qué temas cuestan más en el grupo. Antes de consultar a la IA se tapan DNI, correos y celulares, y tu nombre cuando te presentas. No escribas otros datos personales en el chat."],
   ["¿Una IA decide si recibo ayuda?", "No. El sistema propone y un consejero aprueba o rechaza cada apoyo."],
   ["¿Y si me siento muy mal?", "La IA se detiene y te da la Línea 113, opción 5. Es gratis y atiende las 24 horas."],
   ["¿Los resultados son de alumnos reales?", "Casi todos salen de alumnos simulados. También se probó con datos reales del Reino Unido y Portugal, pero ninguno es de la Autónoma. Las personas de esta página no existen."],

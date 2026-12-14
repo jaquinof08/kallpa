@@ -234,12 +234,20 @@ def is_new_exercise(words: set[str], previous: frozenset) -> bool:
 
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
-_DNI = re.compile(r"\b\d{8}\b")
-_PHONE = re.compile(r"\b9\d{8}\b")
+_DNI = re.compile(r"\b(?:\d{8}|\d{2}\.\d{3}\.\d{3})\b")
+_PHONE = re.compile(r"(?:\+?\b51[ -]?)?\b9\d{2}([ -]?)\d{3}\1\d{3}\b")
+_CODE_UNI = re.compile(r"\b(?:UA-\d{4,6}|(?:19|20)\d{8})\b")
+# El nombre solo se reconoce cuando la persona se presenta: no hay forma segura de adivinarlo en otro lugar.
+_NO_NAME = (r"(?!(?i:y|e|o|pero|de|del|estudio|estoy|tengo|necesito|quiero|soy|con|en|mi|no|la|el|lo|que|como|para|por"
+            r"|hago|puedo|me|un|una|alumn[oa]|estudiante|cachimb[oa])\b)")
+_NAME_SAID = re.compile(rf"\b((?i:me llamo|mi nombre es|mi nombre:))(\s+{_NO_NAME}[^\W\d_]+(?:[ \t]+{_NO_NAME}[^\W\d_]+){{0,3}})")
+_NAME_SOY = re.compile(rf"\b((?i:soy|habla|atte\.?|atentamente,?))(\s+{_NO_NAME}[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:[ \t]+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){{0,3}})")
 
 
 def mask_pii(text: str) -> str:
-    """Quita correos, DNI y celulares antes de enviar texto a un servicio externo."""
+    """Quita correos, DNI, celulares, códigos de alumno y el nombre con que se presenta, antes de enviar texto
+    a un servicio externo."""
     text = _EMAIL.sub("[correo]", text)
     text = _PHONE.sub("[celular]", text)
-    return _DNI.sub("[dni]", text)
+    text = _DNI.sub("[dni]", _CODE_UNI.sub("[código]", text))
+    return _NAME_SOY.sub(r"\1 [nombre]", _NAME_SAID.sub(r"\1 [nombre]", text))

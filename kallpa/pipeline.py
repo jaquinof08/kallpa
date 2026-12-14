@@ -16,7 +16,7 @@ from kallpa.detect import model as risk_model
 from kallpa.detect.features import build_features
 from kallpa.support import uplift
 from kallpa.support.allocate import allocate
-from kallpa.web.security import MIN_PASSWORD, hash_password
+from kallpa.web.security import MIN_PASSWORD, hash_password, verify_password
 
 log = logging.getLogger("kallpa.pipeline")
 DATA = synth.DATA_DIR
@@ -68,6 +68,35 @@ def _clean(v):
     if isinstance(v, (np.floating,)):
         return None if np.isnan(v) else round(float(v), 4)
     return v
+
+
+# Claves fáciles, a propósito: son cuentas de demostración con datos simulados. El administrador NO está aquí,
+# porque puede crear cuentas y ver la auditoría. Con datos reales: KALLPA_CLAVES_DEMO=0.
+CLAVES_DEMO = {"alumno1": "alumnodemo2026", "alumno2": "alumnodemo2026", "alumno3": "alumnodemo2026",
+               "consejero1": "consejerodemo2026", "docente1": "docentedemo2026"}
+
+
+def is_demo_account(username: str) -> bool:
+    return get_settings().claves_demo and username in CLAVES_DEMO
+
+
+def restore_demo_passwords() -> int:
+    """En cada arranque, las cuentas demo vuelven a su clave conocida y sin bloqueos."""
+    if not get_settings().claves_demo:
+        return 0
+    n = 0
+    with db.session() as s:
+        for u in s.scalars(select(db.User).where(db.User.username.in_(CLAVES_DEMO))).all():
+            u.failed_logins, u.locked_until = 0, None
+            if not verify_password(CLAVES_DEMO[u.username], u.password_hash):
+                u.password_hash = hash_password(CLAVES_DEMO[u.username])
+                u.debe_cambiar_clave, u.clave_temporal_vence = False, None
+                s.query(db.AuthSession).filter(db.AuthSession.user_id == u.id).delete()
+                n += 1
+        if n:
+            db.audit(s, "sistema", "claves_demo_restauradas", detalle={"cuentas": n})
+        s.commit()
+    return n
 
 
 DEMO_USERS = [("consejero1", "consejero"), ("docente1", "docente"), ("admin1", "admin")]
@@ -128,7 +157,25 @@ def _seed_users(s, scored: pd.DataFrame) -> None:
     users += [(u, role, None) for u, role in DEMO_USERS]
     for username, role, sid in users:
         if s.scalar(select(db.User).where(db.User.username == username)) is None:
-            s.add(db.User(username=username, role=role, password_hash=hash_password(pwd), estudiante_id=sid))
+            s.add(db.User(username=username, role=role, password_hash=hash_password(
+                CLAVES_DEMO[username] if is_demo_account(username) else pwd), estudiante_id=sid))
+
+
+def secure_admin() -> bool:
+    """En producción, admin1 no puede quedarse con la contraseña que comparten las cuentas demo: al entrar se le
+    obliga a crear la suya. Se revisa en cada arranque; si ya la cambió, no se toca nada."""
+    cfg = get_settings()
+    if not cfg.is_prod or len(cfg.demo_password) < MIN_PASSWORD:
+        return False
+    with db.session() as s:
+        u = s.scalar(select(db.User).where(db.User.username == "admin1"))
+        if u is None or u.debe_cambiar_clave or not verify_password(cfg.demo_password, u.password_hash):
+            return False
+        u.debe_cambiar_clave, u.clave_temporal_vence = True, None
+        s.query(db.AuthSession).filter(db.AuthSession.user_id == u.id).delete()
+        db.audit(s, "sistema", "clave_admin_por_cambiar", "admin1")
+        s.commit()
+    return True
 
 
 def _seed_demo_tutor_events(s) -> None:

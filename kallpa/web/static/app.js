@@ -123,7 +123,7 @@ async function go(id, opts = {}) {
   document.querySelectorAll("[data-go]").forEach((b) => (b.getAttribute("data-go") === id ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   state.section = id;
   $("crumb-sec").textContent = navLabel(id);
-  document.title = `${navLabel(id)} · KALLPA`;
+  document.title = `${navLabel(id)} · Universidad Autónoma`;
   if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" });
   if (history.replaceState) history.replaceState(null, "", "#" + id);
   if (!state.loaded.has(id) || opts.reload) {
@@ -138,20 +138,20 @@ async function boot() {
   let me;
   try { me = await api("/api/sesion"); } catch (_) { me = { conectado: false }; }
   if (!me.conectado) {
-    $("app").classList.add("hidden"); $("view-clave").classList.add("hidden"); $("view-login").classList.remove("hidden");
-    document.title = "KALLPA · Universidad Autónoma del Perú";
+    $("app").classList.add("hidden"); $("view-clave").classList.add("hidden");
+    location.replace("/#/ingresar");   // una sola puerta de entrada: la web de la universidad
     return;
   }
   if (me.debe_cambiar) {   // clave temporal: primero crea su contraseña, nada más
     state.role = null; state.user = me;
-    $("view-login").classList.add("hidden"); $("app").classList.add("hidden"); $("view-clave").classList.remove("hidden");
-    document.title = "Crea tu contraseña · KALLPA";
+    $("app").classList.add("hidden"); $("view-clave").classList.remove("hidden");
+    document.title = "Crea tu contraseña · Universidad Autónoma";
     $("ck-actual").focus(); checkRules();
     return;
   }
   $("view-clave").classList.add("hidden");
   state.role = me.role; state.user = me; state.loaded.clear();
-  $("view-login").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("app").classList.remove("hidden");
   $("crumb-role").textContent = ROLE_NAME[me.role] || me.role;
   $("crumb-chip").classList.add("hidden");
   $("me-avatar").textContent = me.username.replace(/\d+$/, "").slice(0, 2).toUpperCase();
@@ -169,35 +169,14 @@ async function boot() {
   await go(ok ? wanted : first, { focus: false });
 }
 
-document.querySelectorAll("[data-pick]").forEach((t) => t.addEventListener("click", (ev) => {
-  ev.preventDefault();
-  const b = document.querySelector(`[data-demo="${t.dataset.pick}"]`);
-  if (b) b.click();
-  $("ingresar").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
-  setTimeout(() => $("lg-pass").focus({ preventScroll: true }), REDUCED ? 0 : 350);
-}));
-document.querySelectorAll("[data-demo]").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("[data-demo]").forEach((x) => x.classList.toggle("on", x === b));
-  $("lg-user").value = b.dataset.demo; $("lg-pass").focus();
-}));
-$("login-form").addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  $("lg-error").textContent = "";
-  busy($("lg-submit"), async () => {
-    try {
-      await api("/api/login", { method: "POST", body: { username: $("lg-user").value.trim(), password: $("lg-pass").value } });
-      $("lg-pass").value = "";
-      await boot();
-    } catch (e) { $("lg-error").textContent = e.message; $("lg-pass").select(); }
-  });
-});
 $("logout").addEventListener("click", () => busy($("logout"), async () => {
   try { await api("/api/logout", { method: "POST" }); } catch (_) { /* sesión ya cerrada */ }
   ["chat-log", "tutor-log", "cs-cases"].forEach((id) => $(id).replaceChildren());
-  tutorState.step = 0; renderLadder(0); $("lg-pass").value = "";
-  history.replaceState(null, "", "/sistema");
+  tutorState.step = 0; renderLadder(0);
   await boot();
 }));
+
+$("logout-movil").addEventListener("click", () => $("logout").click());
 
 // ================================== Primera entrada ==================================
 function checkRules() {
@@ -214,7 +193,7 @@ $("clave-form").addEventListener("submit", (ev) => {
     try {
       await api("/api/cambiar-clave", { method: "POST", body: { actual: $("ck-actual").value, nueva: $("ck-nueva").value } });
       ["ck-actual", "ck-nueva", "ck-repite"].forEach((id) => { $(id).value = ""; });
-      toast("Contraseña guardada. ¡Bienvenido a KALLPA!");
+      toast("Contraseña guardada. Ya puedes usar tu cuenta.");
       await boot();
     } catch (e) { $("ck-error").textContent = e.message; }
   });
@@ -248,7 +227,7 @@ async function loadUni() {
   if (r.apoyo_aprobado) { $("al-apoyo-nombre").textContent = r.apoyo_aprobado.nombre; $("al-apoyo-texto").textContent = r.apoyo_aprobado.que_es; }
   $("al-bienvenida").classList.toggle("hidden", !r.bienvenida);
   loadBecas().catch(() => { $("al-becas-nota").textContent = "No se pudieron cargar las becas."; });
-  if (!$("chat-log").childElementCount) addBot({ respuesta: "Hola, soy el asistente de KALLPA. Pregúntame por un trámite, tu avance o cómo te sientes." });
+  if (!$("chat-log").childElementCount) addBot({ respuesta: "Hola, soy el asistente de la universidad. Pregúntame por un trámite, tu avance o cómo te sientes." });
 }
 let REPORTE = null;
 async function loadReportes() {
@@ -713,7 +692,7 @@ async function loadReferrals() {
   });
   setBadge(list.length);
   $("der-summary").textContent = list.length ? `${list.length} ${list.length === 1 ? "pide" : "piden"} hablar con alguien` : "Nadie espera contacto";
-  $("cs-derivaciones").open = list.length > 0 && list.length <= 4;
+  $("cs-derivaciones").open = list.some((d) => d.nivel === "crisis") || (list.length > 0 && list.length <= 4);
   $("cs-derivaciones").classList.toggle("none", !list.length);
 }
 function setBadge(n) {
@@ -1072,13 +1051,6 @@ document.addEventListener("keydown", (ev) => {
     if (target) { ev.preventDefault(); go(target[0]); }
   }
 });
-// En la entrada, las teclas 1–4 eligen el rol de demostración.
-document.addEventListener("keydown", (ev) => {
-  if ($("view-login").classList.contains("hidden") || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-  const b = document.querySelectorAll("[data-demo]")[Number(ev.key) - 1];
-  if (b) { ev.preventDefault(); b.click(); }
-});
-
 window.addEventListener("hashchange", () => {
   const id = location.hash.slice(1);
   if (state.role && NAV[state.role].items.some(([x]) => x === id) && id !== state.section) go(id);

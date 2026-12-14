@@ -66,6 +66,7 @@ class TutorSession:
     ejercicio: frozenset = frozenset()  # palabras del ejercicio actual (para saber si es uno nuevo)
     esperando: bool = False  # el tutor hizo una pregunta de diagnóstico o diseño y espera la respuesta
     ultimo_nivel: int = 0
+    oferta_pendiente: dict | None = None  # ofreció avisar a Bienestar y espera un «sí» o «no»
     historial: list[dict] = field(default_factory=list)  # últimos turnos (solo en memoria)
 
     def remember(self, role: str, content: str) -> None:
@@ -135,8 +136,16 @@ class Tutor:
         full = f"{message}\n{code}".strip()
         result = {"agente": "tutor", "fuentes": [], "filtros": {"codigo_quitado": 0}, "nivel": session.nivel}
 
-        level_bienestar = wellbeing.check(message)
+        level_bienestar = "crisis" if wellbeing.is_crisis(full) else None  # también dentro del código
+        if level_bienestar is None:
+            out = wellbeing.answer_offer(message, session)
+            if out is None and wellbeing.wants_to_talk(message):
+                out = wellbeing.talk()
+            if out is not None:
+                return {**result, **out, "tema": "bienestar"}
+            level_bienestar = wellbeing.check(message)
         if level_bienestar:
+            session.oferta_pendiente = wellbeing.OFERTA_MALESTAR if level_bienestar == "malestar" else None
             return {**result, **wellbeing.respond(level_bienestar), "tema": "bienestar"}
 
         if guards.is_injection(message):

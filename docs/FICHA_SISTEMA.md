@@ -15,7 +15,7 @@ Riesgo alto (sector educación). Controles aplicados:
 | Transparencia | Cada alerta muestra sus **motivos en lenguaje simple** y las aclaraciones (por ejemplo, "su deuda es normal para su costumbre de pago"). El tutor cita sus fuentes. |
 | Registros | Auditoría de inicios de sesión, decisiones, check-ins y derivaciones. Registro de modelos con huella SHA-256. |
 | Equidad | Se mide la tasa de falsas alarmas por turno (mañana/noche) y por primera generación universitaria. El modelo no usa turno, trabajo ni primera generación como variables. |
-| Protección de datos (Ley 29733) | IDs seudónimos; no se guardan nombres, DNI ni conversaciones; los datos personales se enmascaran antes de enviar texto a la IA externa. |
+| Protección de datos (Ley 29733) | IDs seudónimos; no se guardan nombres, DNI ni conversaciones; DNI, correos, celulares y el nombre con que el alumno se presenta se enmascaran antes de enviar texto a la IA externa. |
 | Derecho a ser escuchado | Antes de escalar una alerta, el sistema pregunta al propio alumno cómo va (check-in). |
 
 ## 3. Datos

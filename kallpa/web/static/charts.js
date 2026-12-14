@@ -4,8 +4,8 @@
 (function () {
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
-  const C = { navy: "#141442", gold: "#c9a400", teal: "#2b7a78", grey: "#9aa0ab", crimson: "#ad1214", sky: "#5b8bd6",
-    ink: "#141442", muted: "#5d5f80", line: "#e6e7f0", bg: "#ffffff" };
+  const C = { navy: "#6D28D9", gold: "#B7791F", teal: "#2b7a78", grey: "#9aa0ab", crimson: "#B42318", sky: "#5b8bd6",
+    ink: "#18181B", muted: "#5F5D6B", line: "#E2E0EA", bg: "#ffffff" };
   const FONT = "Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
   function s(tag, attrs, text) {

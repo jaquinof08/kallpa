@@ -2,14 +2,14 @@
 
 Las becas del Estado (Pronabec) se verificaron en fuentes oficiales y de prensa el 12/12/2026; las convocatorias
 cambian cada año, así que cada respuesta pide confirmar en la página oficial. Las becas internas son de la
-universidad ficticia de la demo y van marcadas como ejemplo.
+demo y van marcadas como ejemplo: no son las becas oficiales de la Universidad Autónoma.
 """
 from __future__ import annotations
 
 import re
 
 VERIFICADO = "12/12/2026"
-UNIVERSIDAD = {"nombre": "Universidad Tawantin", "gestion": "privada", "ficticia": True}
+UNIVERSIDAD = {"nombre": "Universidad Autónoma del Perú", "gestion": "privada"}
 
 CATALOGO = [
     {"id": "excelencia", "nombre": "Beca de Excelencia Académica", "origen": "interna",
@@ -121,6 +121,6 @@ def answer(student) -> dict:
         lines += ["", "**Más adelante**"] + [f"• **{b['nombre']}**{tag(b)}: {b['razon']}" for b in m["despues"]]
     lines += ["", "**No aplican a tu caso**"] + [f"• {b['nombre']}: {b['razon']}" for b in m["no_aplica"]]
     lines += ["", f"Las becas de Pronabec se revisaron el {VERIFICADO}: confirma fechas y requisitos en la página "
-              "oficial antes de postular. Las becas internas son de ejemplo (universidad ficticia de la demo)."]
+              "oficial antes de postular. Las becas internas son de ejemplo: no son las oficiales de la universidad."]
     return {"respuesta": "\n".join(lines), "proveedor": "datos", "agente": "becas", "becas": m,
             "fuentes": ["Pronabec · gob.pe", "Becas internas · ejemplo"]}

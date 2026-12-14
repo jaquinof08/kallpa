@@ -36,7 +36,7 @@ const NO = ["Sancionarte, cobrarte o negarte la matrícula", "Ponerte una nota",
 const CUIDA: [string, string][] = [
   ["Qué datos mira", "Asistencia, entregas, notas parciales, uso del aula virtual y tu costumbre de pago. No usa tu turno, si trabajas ni si eres el primero de tu familia en la universidad."],
   ["Qué no se guarda", "Tu nombre, tu DNI y lo que escribes en los chats. En las pantallas apareces con un código."],
-  ["Qué ve la IA externa", "Solo el texto de tu pregunta. Antes se tapan nombres, DNI, correos y celulares."],
+  ["Qué ve la IA externa", "Solo el texto de tu pregunta. Antes se tapan DNI, correos y celulares, y tu nombre cuando te presentas («me llamo…»). Si escribes tu nombre en otra parte, no podemos reconocerlo: mejor no lo pongas."],
   ["Quién ve qué", "El consejero ve tu caso. Tu docente ve cómo defendiste tu código y los temas que cuestan al grupo. Nadie lee tus conversaciones."],
   ["Cómo sabes quién te responde", "Cada respuesta dice si la escribió una IA o si es un texto revisado."],
   ["Qué puedes reclamar", "Antes de avisar a nadie, el sistema te pregunta cómo vas. Puedes pedir que una persona revise cualquier propuesta."],

@@ -36,14 +36,8 @@ def problems():
     return []
 
 
-_FOTO = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="10"><rect width="16" height="10" fill="#9aa0b8"/></svg>'
-
-
 def _page(browser, problems, viewport=DESKTOP):
     ctx = browser.new_context(viewport=viewport, locale="es-PE", timezone_id="America/Lima")
-    # Las fotos de la portada vienen de la CDN de Unsplash; en la prueba se responden con una imagen local
-    # para que el resultado no dependa de internet.
-    ctx.route("https://images.unsplash.com/**", lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=_FOTO))
     page = ctx.new_page()
     page.pendientes = set()
     page.on("request", lambda q: page.pendientes.add(q))
@@ -68,12 +62,21 @@ def _quieta(page, timeout=15000):
     raise AssertionError(f"peticiones sin terminar: {[q.url for q in page.pendientes]}")
 
 
+USUARIO, CLAVE, ENTRAR = '.ingreso input[autocomplete="username"]', '.ingreso input[type="password"]', ".ingreso form .boton"
+
+
+def _entrar(page, usuario, clave):
+    page.goto(BASE + "/#/ingresar")
+    page.fill(USUARIO, usuario)
+    page.fill(CLAVE, clave)
+    page.click(ENTRAR)
+
+
 def _login(page, user):
-    page.goto(BASE + "/sistema")
-    page.click(f'[data-demo="{user}"]')
-    assert page.input_value("#lg-user") == user
-    page.fill("#lg-pass", PASSWORD)
-    page.click("#lg-submit")
+    _entrar(page, user, PASSWORD)
+    if user == "admin1":                       # al administrador la web lo lleva primero a Cuentas
+        page.wait_for_selector(".campos")
+        page.goto(BASE + "/sistema")
     page.wait_for_selector("#app:not(.hidden)")
     _quieta(page)
 
@@ -101,12 +104,9 @@ def _no_overflow(page):
 
 def test_entrada_y_error_de_contrasena(browser, problems):
     page = _page(browser, problems)
-    page.goto(BASE + "/sistema")
-    page.fill("#lg-user", "alumno1")
-    page.fill("#lg-pass", "incorrecta-123")
-    page.click("#lg-submit")
-    _until(page, "document.getElementById('lg-error').textContent.length > 0")
-    assert "incorrect" in page.inner_text("#lg-error").lower()
+    _entrar(page, "alumno1", "incorrecta-123")
+    _until(page, "document.querySelector('.ingreso .error').textContent.length > 0")
+    assert "incorrect" in page.inner_text(".ingreso .error").lower()
     _no_overflow(page)
     assert not [p for p in problems if "401" not in p]
 
@@ -178,7 +178,7 @@ def test_alumno_universidad_tutor_y_defensa(browser, problems):
     page.click("#chat-form button[type=submit]")
     assert "consejero" in _wait_bot(page, "chat-log", n).lower()
     page.click("#logout")
-    page.wait_for_selector("#view-login:not(.hidden)")
+    page.wait_for_selector(USUARIO)
     assert not problems
 
 
@@ -303,10 +303,8 @@ def test_admin_crea_alumno_y_primera_entrada(browser, problems):
     temp = page.inner_text("#usu-clave code").strip()
     assert temp.startswith("Kallpa-") and user in page.inner_text("#usu-lista")
     page.click("#logout")
-    page.wait_for_selector("#view-login:not(.hidden)")
-    page.fill("#lg-user", user)
-    page.fill("#lg-pass", temp)
-    page.click("#lg-submit")
+    page.wait_for_selector(USUARIO)
+    _entrar(page, user, temp)
     page.wait_for_selector("#view-clave:not(.hidden)")
     assert page.is_hidden("#app")
     page.fill("#ck-actual", temp)
@@ -342,7 +340,7 @@ def test_accesibilidad_basica(browser, problems):
               return out; }""")
             assert not bad, f"{user}/{sec}: {bad}"
         page.click("#logout")
-        page.wait_for_selector("#view-login:not(.hidden)")
+        page.wait_for_selector(USUARIO)
     assert not problems
 
 
@@ -350,7 +348,7 @@ def test_accesibilidad_basica(browser, problems):
                                        ("docente1", ["curso", "tablero"]), ("admin1", ["eval", "audit", "usuarios", "reportes"])])
 def test_celular_menu_inferior_y_sin_desborde(browser, problems, user, secs):
     page = _page(browser, problems, PHONE)
-    page.goto(BASE + "/sistema")
+    page.goto(BASE + "/#/ingresar")
     _no_overflow(page)
     _login(page, user)
     assert page.is_visible("#bottomnav") and not page.is_visible("#rail")
@@ -364,6 +362,8 @@ def test_celular_menu_inferior_y_sin_desborde(browser, problems, user, secs):
             .filter(e => e.offsetParent && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 36)
             .map(e => e.textContent.trim().slice(0, 20))""")
         assert not small, f"botones muy pequeños para el dedo: {small}"
+    page.click("#logout-movil")
+    page.wait_for_selector(USUARIO)
     assert not problems
 
 
@@ -376,15 +376,22 @@ def _pdf_bytes(paginas):
     return _pdf(paginas)
 
 
-def test_portada_accesos_eligen_el_rol(browser, problems):
+def test_una_sola_entrada_y_una_sola_universidad(browser, problems):
+    """/sistema sin sesión lleva a la entrada de la web, y ninguna pantalla muestra la universidad inventada."""
     page = _page(browser, problems)
     page.goto(BASE + "/sistema")
-    assert "ficticia" in page.inner_text(".ut-util").lower() and "ficticios" in page.inner_text(".ut-notice").lower()
-    assert page.locator(".ut-tile").count() == 4
-    page.click('.ut-tile[data-pick="docente1"]')
-    assert page.input_value("#lg-user") == "docente1"
-    _until(page, "document.activeElement && document.activeElement.id === 'lg-pass'")
+    page.wait_for_selector(USUARIO)
+    assert page.url.endswith("/#/ingresar")
+    page.click('.demo button:has-text("Docente")')
+    assert page.input_value(USUARIO) == "docente1"
+    assert page.evaluate("document.activeElement.type") == "password"
     _no_overflow(page)
+    for user in ("alumno1", "admin1"):
+        page.context.clear_cookies()
+        _login(page, user)
+        assert "Universidad Autónoma" in page.title() and "Universidad Autónoma" in page.inner_text(".app-foot")
+        assert page.evaluate("document.querySelector('.rail-brand img').naturalWidth") > 0
+        assert "tawantin" not in page.content().lower()
     assert not problems
 
 
@@ -494,18 +501,12 @@ def test_web_nueva_crea_alumno_de_primer_ciclo(browser, problems):
     import secrets
     user = "web" + secrets.token_hex(3)
 
-    def entrar(page, usuario, clave):
-        page.goto(BASE + "/#/ingresar")
-        page.fill('input[autocomplete="username"]', usuario)
-        page.fill('input[type="password"]', clave)
-        page.click(".ingreso form button")
-
     page = _page(browser, problems)
     page.goto(BASE + "/#/cuentas")
     page.wait_for_selector(".permiso")   # sin sesión no se puede crear nada
     page.click(".cabecera .entrar")      # y Salir funciona aunque no haya sesión
     page.wait_for_selector(".mirar a")
-    entrar(page, "admin1", PASSWORD)
+    _entrar(page, "admin1", PASSWORD)
     page.wait_for_selector(".campos option >> nth=4", state="attached")
     page.fill(".campos input", "Con Espacio")
     page.click(".campos .boton")
@@ -522,7 +523,7 @@ def test_web_nueva_crea_alumno_de_primer_ciclo(browser, problems):
     page.wait_for_selector(".permiso")
 
     alumno = _page(browser, problems, PHONE)
-    entrar(alumno, user, temp)
+    _entrar(alumno, user, temp)
     alumno.wait_for_selector("#view-clave:not(.hidden)")
     alumno.fill("#ck-actual", temp)
     alumno.fill("#ck-nueva", "Mi-clave-propia-2026")

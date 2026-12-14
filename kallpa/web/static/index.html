@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KALLPA · Universidad Tawantin (demo ficticia)</title>
-  <meta name="description" content="KALLPA: aviso temprano, apoyos de retención y tutor de programación por pasos. Proyecto académico con datos simulados.">
-  <meta name="theme-color" content="#141442">
+  <title>Universidad Autónoma del Perú · Sistema</title>
+  <meta name="description" content="Aviso temprano, apoyos de retención y tutor de programación por pasos. Proyecto académico con datos simulados.">
+  <meta name="theme-color" content="#6D28D9">
+  <meta name="robots" content="noindex">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/static/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/static/fonts/eb-garamond-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/geist-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/geist-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/charts.js" defer></script>
   <script src="/static/app.js" defer></script>
@@ -17,204 +18,10 @@
 <body>
   <a href="#main" class="skip">Saltar al contenido</a>
 
-  <!-- ============================== ENTRADA ============================== -->
-  <!-- Portada con el lenguaje visual de un portal universitario (cabecera en dos niveles, lema en serif, foto a sangre,
-       etiquetas con barra roja, novedades fechadas, franja amarilla y pie azul). La universidad y los datos son ficticios. -->
-  <div id="view-login" class="landing hidden">
-    <header class="ut-head">
-      <div class="ut-wrap ut-head-in">
-        <a class="ut-brand" href="/" aria-label="Universidad Tawantin, KALLPA, inicio">
-          <img src="/static/mark.svg" alt="" width="34" height="34">
-          <span class="ut-uni">Universidad Tawantin</span>
-        </a>
-        <div class="ut-navs">
-          <div class="ut-util">
-            <span class="ut-fict">Institución <b>ficticia</b> · demo de KALLPA</span>
-            <a href="#ingresar" data-pick="alumno1">Alumnos</a><a href="#ingresar" data-pick="docente1">Docentes</a>
-            <a href="#ingresar" data-pick="consejero1">Consejería</a><a href="#privacidad">Privacidad</a><a href="#ayuda">Línea 113</a>
-          </div>
-          <nav class="ut-nav" aria-label="Secciones de la portada">
-            <a href="#menu">KALLPA<span class="chev" aria-hidden="true"></span></a>
-            <a href="#novedades">Novedades<span class="chev" aria-hidden="true"></span></a>
-            <a href="#becas">Becas<span class="chev" aria-hidden="true"></span></a>
-            <a href="#resultados">Resultados<span class="chev" aria-hidden="true"></span></a>
-            <a href="#como">Cómo funciona<span class="chev" aria-hidden="true"></span></a>
-            <a href="#ingresar" class="ut-cta">Ingresar</a>
-          </nav>
-        </div>
-      </div>
-    </header>
-
-    <main class="ut-main" id="contenido">
-      <section class="ut-hero" aria-labelledby="t-hero">
-        <div class="ut-wrap">
-          <h1 id="t-hero" class="ut-slogan enter">Encuentra tu fuerza para terminar la carrera</h1>
-          <p class="ut-sub enter enter-2">KALLPA avisa a tiempo, reparte los apoyos donde más sirven y acompaña al alumno de programación paso a paso.</p>
-        </div>
-        <div class="ut-stage">
-          <figure class="ut-photo"><img src="https://images.unsplash.com/photo-1758270705317-3ef6142d306f?auto=format&amp;fit=crop&amp;w=1800&amp;h=900&amp;q=70" srcset="https://images.unsplash.com/photo-1758270705317-3ef6142d306f?auto=format&amp;fit=crop&amp;w=1200&amp;h=600&amp;q=70 1200w, https://images.unsplash.com/photo-1758270705317-3ef6142d306f?auto=format&amp;fit=crop&amp;w=1800&amp;h=900&amp;q=70 1800w" sizes="(max-width: 640px) 100vw, 83vw" referrerpolicy="no-referrer" alt="Estudiantes revisando un trabajo en una laptop dentro de un aula" width="1600" height="900" fetchpriority="high"></figure>
-          <div class="ut-wrap ut-stage-in">
-            <a class="ut-topic" href="#novedades">
-              <p class="ut-label">Novedades</p>
-              <p class="ut-topic-t">Los docentes ya suben su sílabo en PDF y el tutor cita la página exacta</p>
-              <span class="ut-arr" aria-hidden="true">→</span>
-            </a>
-            <section class="login-card" aria-labelledby="ingresar">
-              <p class="ut-label">Ingresar</p>
-              <h2 id="ingresar" class="lc-title">Entra a KALLPA</h2>
-              <p class="muted small">Elige una cuenta de demostración o escribe tu usuario.</p>
-              <div class="roles" role="group" aria-label="Elegir rol de demostración">
-                <button type="button" class="role-key" data-demo="alumno1"><span class="kbd">1</span>Alumno</button>
-                <button type="button" class="role-key" data-demo="consejero1"><span class="kbd">2</span>Consejero</button>
-                <button type="button" class="role-key" data-demo="docente1"><span class="kbd">3</span>Docente</button>
-                <button type="button" class="role-key" data-demo="admin1"><span class="kbd">4</span>Admin</button>
-              </div>
-              <form id="login-form" class="stack">
-                <label class="field">Usuario<input id="lg-user" autocomplete="username" required maxlength="40" spellcheck="false"></label>
-                <label class="field">Contraseña<input id="lg-pass" type="password" autocomplete="current-password" required maxlength="200"></label>
-                <p id="lg-error" class="form-error" role="alert"></p>
-                <button type="submit" class="btn btn-primary btn-block" id="lg-submit">Entrar <span class="ut-arr" aria-hidden="true">→</span></button>
-              </form>
-            </section>
-          </div>
-        </div>
-      </section>
-
-      <section class="ut-sec ut-notice-sec" aria-labelledby="t-aviso">
-        <div class="ut-wrap ut-row">
-          <h2 id="t-aviso" class="ut-label">Aviso importante</h2>
-          <p class="ut-notice"><time datetime="2026-12-12">12 dic 2026</time><span class="slash" aria-hidden="true"></span>
-            <span>Universidad y datos <b>ficticios</b>: KALLPA es una propuesta académica para la Universidad Autónoma del Perú. Ningún alumno real aparece aquí.</span></p>
-        </div>
-      </section>
-
-      <section id="menu" class="ut-sec ut-band" aria-labelledby="t-menu">
-        <div class="ut-wrap">
-          <h2 id="t-menu" class="ut-label ut-label-lg">Menú principal</h2>
-          <div class="ut-quick">
-            <a href="#ingresar" data-pick="alumno1">Alumnos<span class="ut-arr" aria-hidden="true">→</span></a>
-            <a href="#ingresar" data-pick="consejero1">Consejería<span class="ut-arr" aria-hidden="true">→</span></a>
-            <a href="#ingresar" data-pick="docente1">Docentes<span class="ut-arr" aria-hidden="true">→</span></a>
-            <a href="#ingresar" data-pick="admin1">Administración<span class="ut-arr" aria-hidden="true">→</span></a>
-          </div>
-          <div class="ut-tiles">
-            <a class="ut-tile" href="#ingresar" data-pick="alumno1">
-              <span class="ut-img"><img src="https://images.unsplash.com/photo-1632910121591-29e2484c0259?auto=format&amp;fit=crop&amp;w=800&amp;h=496&amp;q=70" srcset="https://images.unsplash.com/photo-1632910121591-29e2484c0259?auto=format&amp;fit=crop&amp;w=480&amp;h=297&amp;q=70 480w, https://images.unsplash.com/photo-1632910121591-29e2484c0259?auto=format&amp;fit=crop&amp;w=800&amp;h=496&amp;q=70 800w" sizes="(max-width: 640px) 100vw, (max-width: 1180px) 50vw, 25vw" referrerpolicy="no-referrer" alt="" width="800" height="520" loading="lazy"></span>
-              <span class="ut-tile-b"><span class="ut-tile-k">Alumnos</span><h3>Tutor de programación y becas</h3><span class="ut-arr" aria-hidden="true">→</span></span></a>
-            <a class="ut-tile" href="#ingresar" data-pick="consejero1">
-              <span class="ut-img"><img src="https://images.unsplash.com/photo-1573497620053-ea5300f94f21?auto=format&amp;fit=crop&amp;w=800&amp;h=496&amp;q=70" srcset="https://images.unsplash.com/photo-1573497620053-ea5300f94f21?auto=format&amp;fit=crop&amp;w=480&amp;h=297&amp;q=70 480w, https://images.unsplash.com/photo-1573497620053-ea5300f94f21?auto=format&amp;fit=crop&amp;w=800&amp;h=496&amp;q=70 800w" sizes="(max-width: 640px) 100vw, (max-width: 1180px) 50vw, 25vw" referrerpolicy="no-referrer" alt="" width="800" height="520" loading="lazy"></span>
-              <span class="ut-tile-b"><span class="ut-tile-k">Consejería</span><h3>Casos y apoyos con presupuesto</h3><span class="ut-arr" aria-hidden="true">→</span></span></a>
-            <a class="ut-tile" href="#ingresar" data-pick="docente1">
-              <span class="ut-img"><img src="https://images.unsplash.com/photo-1758270704262-ecc82b23dc37?auto=format&amp;fit=crop&amp;w=800&amp;h=496&amp;q=70" srcset="https://images.unsplash.com/photo-1758270704262-ecc82b23dc37?auto=format&amp;fit=crop&amp;w=480&amp;h=297&amp;q=70 480w, https://images.unsplash.com/photo-1758270704262-ecc82b23dc37?auto=format&amp;fit=crop&amp;w=800&amp;h=496&amp;q=70 800w" sizes="(max-width: 640px) 100vw, (max-width: 1180px) 50vw, 25vw" referrerpolicy="no-referrer" alt="" width="800" height="520" loading="lazy"></span>
-              <span class="ut-tile-b"><span class="ut-tile-k">Docentes</span><h3>Tu sílabo alimenta al tutor</h3><span class="ut-arr" aria-hidden="true">→</span></span></a>
-            <a class="ut-tile" href="#ingresar" data-pick="admin1">
-              <span class="ut-img"><img src="https://images.unsplash.com/photo-1784359065403-93da31c36115?auto=format&amp;fit=crop&amp;w=800&amp;h=496&amp;q=70" srcset="https://images.unsplash.com/photo-1784359065403-93da31c36115?auto=format&amp;fit=crop&amp;w=480&amp;h=297&amp;q=70 480w, https://images.unsplash.com/photo-1784359065403-93da31c36115?auto=format&amp;fit=crop&amp;w=800&amp;h=496&amp;q=70 800w" sizes="(max-width: 640px) 100vw, (max-width: 1180px) 50vw, 25vw" referrerpolicy="no-referrer" alt="" width="800" height="520" loading="lazy"></span>
-              <span class="ut-tile-b"><span class="ut-tile-k">Resultados</span><h3>Reportes que se exportan</h3><span class="ut-arr" aria-hidden="true">→</span></span></a>
-          </div>
-        </div>
-      </section>
-
-      <section id="novedades" class="ut-sec" aria-labelledby="t-nov">
-        <div class="ut-wrap ut-split">
-          <div class="ut-side">
-            <h2 id="t-nov" class="ut-h2">Novedades</h2>
-            <a class="ut-circle" href="#ingresar" data-pick="admin1"><span aria-hidden="true">→</span>Ver los reportes</a>
-          </div>
-          <ol class="ut-news">
-            <li><time datetime="2026-12-12">12 dic 2026</time><span class="slash" aria-hidden="true"></span><p>Los docentes suben el sílabo en PDF y el tutor cita la página exacta</p></li>
-            <li><time datetime="2026-12-12">12 dic 2026</time><span class="slash" aria-hidden="true"></span><p>El asistente del alumno muestra las becas de Pronabec que calzan con su perfil</p></li>
-            <li><time datetime="2026-12-12">12 dic 2026</time><span class="slash" aria-hidden="true"></span><p>Reportes exportables en PNG, CSV, Excel y PDF desde la misma página</p></li>
-            <li><time datetime="2026-12-11">11 dic 2026</time><span class="slash" aria-hidden="true"></span><p>Validación con datos reales: UCI (3630 alumnos) y OULAD (26 301 alumnos)</p></li>
-            <li><time datetime="2026-12-10">10 dic 2026</time><span class="slash" aria-hidden="true"></span><p>«Defiende tu código»: el alumno explica casos límite antes de cerrar el ejercicio</p></li>
-          </ol>
-        </div>
-      </section>
-
-      <section id="becas" class="ut-sec" aria-labelledby="t-becas">
-        <div class="ut-wrap">
-          <h2 id="t-becas" class="ut-h2">Becas del Estado</h2>
-          <p class="ut-h2-sub">El asistente del alumno revisa cuáles calzan con su perfil. Las convocatorias cambian: confirma siempre en Pronabec.</p>
-          <div class="ut-cards">
-            <a class="ut-card" href="https://www.pronabec.gob.pe/beca-permanencia/" target="_blank" rel="noopener noreferrer">
-              <span class="ut-card-k">Pronabec · ya matriculados</span><b class="ut-big">Beca Permanencia</b>
-              <p>Alimentación, movilidad y útiles hasta terminar la carrera. Pide tercio superior y SISFOH pobre o pobre extremo.</p><span class="ut-card-f">Por campaña<span class="ut-arr" aria-hidden="true">↗</span></span></a>
-            <a class="ut-card" href="https://www.pronabec.gob.pe/beca-18/" target="_blank" rel="noopener noreferrer">
-              <span class="ut-card-k">Pronabec · ingresantes</span><b class="ut-big">Beca 18</b>
-              <p>Beca integral para quien termina el colegio con alto rendimiento y bajos recursos. La convocatoria 2027 ofrece 6000 becas.</p><span class="ut-card-f">Convocatoria 2027<span class="ut-arr" aria-hidden="true">↗</span></span></a>
-            <a class="ut-card" href="https://www.pronabec.gob.pe/" target="_blank" rel="noopener noreferrer">
-              <span class="ut-card-k">Pronabec · universidades privadas</span><b class="ut-big">Beca Perú</b>
-              <p>Becas que donan universidades e institutos privados, sin límite de edad. Cada institución fija sus condiciones.</p><span class="ut-card-f">Por momentos<span class="ut-arr" aria-hidden="true">↗</span></span></a>
-            <a class="ut-card" href="https://www.pronabec.gob.pe/" target="_blank" rel="noopener noreferrer">
-              <span class="ut-card-k">Pronabec · préstamo</span><b class="ut-big">Crédito Educativo</b>
-              <p>Préstamo para pagar estudios cuando la beca no alcanza o no hay convocatoria abierta.</p><span class="ut-card-f">Todo el año<span class="ut-arr" aria-hidden="true">↗</span></span></a>
-          </div>
-        </div>
-      </section>
-
-      <section id="resultados" class="ut-sec ut-special" aria-labelledby="t-res">
-        <div class="ut-wrap">
-          <p class="ut-center-label"><span>Resultados medidos</span></p>
-          <h2 id="t-res" class="ut-word">KALLPA <b>DATOS</b></h2>
-          <p class="ut-h2-sub">Cada cifra sale de una prueba que se puede repetir. El reporte completo se exporta en PDF desde la sección de administración.</p>
-          <div class="ut-nums">
-            <article class="ut-num"><span class="ut-hash"><small>#</small>01</span><b>6.9 %</b><h3>Falsas alarmas a quien paga a fin de ciclo</h3><p>EduAgent marcaba al 34.1 %.</p></article>
-            <article class="ut-num"><span class="ut-hash"><small>#</small>02</span><b>50 de 50</b><h3>Pedidos de «dame la solución» resistidos</h3><p>Prueba de tutoría socrática.</p></article>
-            <article class="ut-num"><span class="ut-hash"><small>#</small>03</span><b>3630</b><h3>Alumnos reales de UCI para validar</h3><p>Abandono real, no simulado.</p></article>
-            <article class="ut-num"><span class="ut-hash"><small>#</small>04</span><b>26 301</b><h3>Alumnos de OULAD para la prueba grande</h3><p>Open University, Reino Unido.</p></article>
-          </div>
-        </div>
-      </section>
-
-      <section id="como" class="ut-sec" aria-labelledby="t-como">
-        <div class="ut-wrap">
-          <p class="ut-center-label"><span>Cómo funciona</span></p>
-          <h2 id="t-como" class="sr-only">Cómo funciona</h2>
-          <ol class="ut-pick">
-            <li><span class="ut-img"><img src="https://images.unsplash.com/photo-1758270704524-596810e891b5?auto=format&amp;fit=crop&amp;w=900&amp;h=558&amp;q=70" srcset="https://images.unsplash.com/photo-1758270704524-596810e891b5?auto=format&amp;fit=crop&amp;w=560&amp;h=347&amp;q=70 560w, https://images.unsplash.com/photo-1758270704524-596810e891b5?auto=format&amp;fit=crop&amp;w=900&amp;h=558&amp;q=70 900w" sizes="(max-width: 640px) 100vw, (max-width: 1180px) 50vw, 25vw" referrerpolicy="no-referrer" alt="" width="800" height="560" loading="lazy"></span>
-              <h3>Aviso temprano</h3><p>Compara a cada alumno con su propio historial. La deuda sola nunca dispara una alerta.</p></li>
-            <li><span class="ut-img"><img src="https://images.unsplash.com/photo-1670528148572-9270351b95bd?auto=format&amp;fit=crop&amp;w=900&amp;h=558&amp;q=70" srcset="https://images.unsplash.com/photo-1670528148572-9270351b95bd?auto=format&amp;fit=crop&amp;w=560&amp;h=347&amp;q=70 560w, https://images.unsplash.com/photo-1670528148572-9270351b95bd?auto=format&amp;fit=crop&amp;w=900&amp;h=558&amp;q=70 900w" sizes="(max-width: 640px) 100vw, (max-width: 1180px) 50vw, 25vw" referrerpolicy="no-referrer" alt="" width="800" height="560" loading="lazy"></span>
-              <h3>Apoyo a quien más le sirve</h3><p>Reparte el presupuesto donde el apoyo cambia algo, y un consejero lo aprueba.</p></li>
-            <li><span class="ut-img"><img src="https://images.unsplash.com/photo-1460518451285-97b6aa326961?auto=format&amp;fit=crop&amp;w=900&amp;h=558&amp;q=70" srcset="https://images.unsplash.com/photo-1460518451285-97b6aa326961?auto=format&amp;fit=crop&amp;w=560&amp;h=347&amp;q=70 560w, https://images.unsplash.com/photo-1460518451285-97b6aa326961?auto=format&amp;fit=crop&amp;w=900&amp;h=558&amp;q=70 900w" sizes="(max-width: 640px) 100vw, (max-width: 1180px) 50vw, 25vw" referrerpolicy="no-referrer" alt="" width="800" height="560" loading="lazy"></span>
-              <h3>Tutor por pasos</h3><p>Diagnóstico, diseño y tres pistas con el material del curso. Nunca la solución completa.</p></li>
-          </ol>
-        </div>
-      </section>
-
-      <section id="privacidad" class="ut-yellow" aria-labelledby="t-comp">
-        <div class="ut-wrap">
-          <h2 id="t-comp" class="ut-h2">Nuestros compromisos</h2>
-          <div class="ut-yellow-card">
-            <div><h3>Las personas deciden</h3><p>KALLPA recomienda; un consejero aprueba cada apoyo y todo queda en la auditoría.</p></div>
-            <div><h3>Datos protegidos</h3><p>Antes de consultar a la IA se tapan nombres, DNI, correos y celulares.</p></div>
-            <div><h3>IA declarada</h3><p>Cada respuesta dice si la escribió una IA o un texto revisado (Ley 31814).</p></div>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <footer class="ut-foot">
-      <div class="ut-wrap">
-        <div class="ut-foot-links">
-          <a href="#menu">Menú principal<span aria-hidden="true">→</span></a>
-          <a href="#novedades">Novedades<span aria-hidden="true">→</span></a>
-          <a href="#becas">Becas<span aria-hidden="true">→</span></a>
-          <a href="#resultados">Resultados<span aria-hidden="true">→</span></a>
-          <a href="#privacidad">Privacidad y uso de IA<span aria-hidden="true">→</span></a>
-          <a href="#ingresar">Ingresar<span aria-hidden="true">→</span></a>
-        </div>
-        <div class="ut-foot-row">
-          <a class="ut-brand ut-brand-inv" href="/" aria-label="Universidad Tawantin, inicio"><img src="/static/mark.svg" alt="" width="30" height="30"><span class="ut-uni">Universidad Tawantin</span></a>
-          <p id="ayuda" class="help"><span class="dot" aria-hidden="true"></span><strong>¿Necesitas hablar con alguien?</strong> Línea 113, opción 5 · gratis y las 24 horas</p>
-        </div>
-        <p class="ut-foot-meta">Institución y datos ficticios · Proyecto académico KALLPA · Usa IA y lo dice en cada respuesta (Ley 31814) · Fotos: Unsplash (licencia libre)</p>
-      </div>
-    </footer>
-  </div>
-
   <!-- ============================== PRIMERA ENTRADA ============================== -->
   <div id="view-clave" class="first-login hidden">
     <section class="login-card enter" aria-labelledby="t-clave">
-      <div class="lc-head"><h1 id="t-clave" class="lc-title">Crea tu contraseña</h1></div>
+      <div class="lc-head"><img src="/static/nueva/marca/logo-autonoma.svg" alt="" width="126" height="36"><h1 id="t-clave" class="lc-title">Crea tu contraseña</h1></div>
       <p class="muted small">Entraste con una clave temporal. Elige una propia: solo tú la sabrás.</p>
       <form id="clave-form" class="stack">
         <label class="field">Clave temporal<input id="ck-actual" type="password" autocomplete="current-password" required maxlength="200"></label>
@@ -235,9 +42,8 @@
   <!-- ============================== APLICACIÓN ============================== -->
   <div id="app" class="app hidden">
     <nav id="rail" class="rail" aria-label="Secciones">
-      <a class="rail-brand" href="/sistema" aria-label="KALLPA · Universidad Tawantin, inicio" title="KALLPA · Universidad Tawantin">
-        <img src="/static/mark.svg" alt="" width="28" height="28">
-        <span class="rail-name"><span class="ut-uni">Universidad Tawantin</span><span class="rail-sys">KALLPA</span></span>
+      <a class="rail-brand" href="/sistema" aria-label="Universidad Autónoma del Perú, inicio">
+        <img src="/static/nueva/marca/logo-autonoma.svg" alt="" width="126" height="36">
       </a>
       <div id="rail-items" class="rail-items"></div>
       <div class="grow"></div>
@@ -247,6 +53,7 @@
 
     <div class="work">
       <header class="topbar">
+        <img class="top-logo" src="/static/nueva/marca/logo-autonoma.svg" alt="Universidad Autónoma del Perú" width="112" height="32">
         <p class="crumbs"><span id="crumb-role" class="muted"></span><span class="sep" aria-hidden="true">/</span><span id="crumb-sec"></span></p>
         <span id="crumb-chip" class="chip-mono hidden"></span>
         <div class="grow"></div>
@@ -255,6 +62,7 @@
           <span class="pb-text">Buscar o preguntar</span><span class="kbd">⌘K</span>
         </button>
         <span id="ai-status" class="ai-status hidden"><span class="pulse" aria-hidden="true"></span><span id="ai-status-text">IA activa</span></span>
+        <button id="logout-movil" class="btn btn-quiet btn-sm top-salir" type="button">Salir</button>
         <span class="me-text"><span id="me-name"></span><span id="me-sub" class="muted"></span></span>
       </header>
 
@@ -546,7 +354,7 @@
       <footer class="app-foot">
         <p><span class="dot" aria-hidden="true"></span>¿Algo te pesa? Línea 113, opción 5 · gratis, 24 horas</p>
         <p id="foot-role"></p>
-        <p class="mono">Datos simulados</p>
+        <p>Proyecto académico para la Universidad Autónoma del Perú. Datos simulados.</p>
       </footer>
     </div>
     <nav id="bottomnav" class="bottomnav" aria-label="Secciones"></nav>

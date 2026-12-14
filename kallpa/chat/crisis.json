@@ -1,0 +1,36 @@
+{
+  "nota": "Frases de crisis, en minúsculas y sin tildes. Las usan el servidor (wellbeing.py) y la web (responder.ts): se cambian solo aquí. Ante la duda se prefiere avisar. «modismos» se borra del mensaje antes de buscar, así que nunca tapa otra frase de crisis del mismo mensaje.",
+  "ortografia": [
+    ["\\b(kiero|qiero|quero|kero)\\b", "quiero"],
+    ["\\bbida\\b", "vida"],
+    ["\\b(bivir|vibir|bibir)\\b", "vivir"],
+    ["\\b(q|k|ke)\\b", "que"]
+  ],
+  "modismos": [
+    "\\bcortarme (el |la |las |los |un )?(pelo|cabello|unas|barba|flequillo|luz|agua|internet|servicio|linea|celular|telefono|matricula)\\b",
+    "\\bmatar(me)? (estudiando|trabajando|de (la )?risa)\\b",
+    "\\b(curso|examen|examenes|tarea|tareas|trabajo|trabajos|profesor|profesora|profe|ciclo|proyecto|parcial|calor|ejercicio|ejercicios)s? (me )?(va|van|quiere|quieren) (a )?matar(me)?\\b",
+    "\\bmorir(me)? de (la )?(risa|sueno|frio|calor|verguenza|aburrimiento)\\b",
+    "\\bno (me )?(quiero|voy a) morir(me)? de hambre\\b",
+    "\\bacabar con tod[oa]s? (el |la |los |las |mis |este |esta |estos |estas )?(ejercicio|curso|tarea|trabajo|examen|proyecto|ciclo|material|pendiente|practica)",
+    "\\bdesaparecer (el|la|los|las|este|esta|ese|esa|un|una) (error|mensaje|linea|variable|codigo|elemento|texto|imagen|boton|archivo|ventana|espacio|numero)"
+  ],
+  "crisis": [
+    "sui[csz]id", "suic[ei]d", "suidic", "autolesi",
+    "(quitarme|quito|arrancarme) la vida", "(acabar|terminar) con (mi vida|todo\\b)", "fin a mi vida",
+    "\\bmatarme\\b", "\\bme (quiero|quisiera|voy a|gustaria|podria|provoca|dan ganas de) matar\\b",
+    "\\bno (quiero|quisiera|deseo) (seguir )?(viviendo|vivir)\\b", "\\bno (quiero|quisiera) (estar viv|seguir viv|existir|haber nacido)",
+    "\\bya no quiero despertar", "\\bno quiero (volver a )?despertar(me)? (mas|nunca)",
+    "(quiero|quisiera|gustaria|prefiero|preferiria|deseo|ojala|ganas de|intentado|intente) (ya )?(morir|matarme|no vivir|no existir)",
+    "dejarme morir", "\\bojala (me )?(muera|muriera|muriese)", "\\bojala no (despertara|despierte|existiera|hubiera nacido)",
+    "(quiero|quisiera|prefiero|preferiria|gustaria|deberia|mejor|ojala) (yo )?(estar|estaria|estuviera|estuviese) (mejor )?muert",
+    "\\bestaria mejor muert", "\\bmejor muert[oa]\\b",
+    "(pienso|pensando|pensar|pensado|pense) (mucho |siempre |todo el tiempo |a veces |seguido )*en (la muerte|mi muerte|morir|matarme)",
+    "(quiero|quisiera|gustaria|ganas de) desaparecer\\b", "desaparecer para siempre",
+    "\\b(sin|no tengo|perdi las|perdi) ganas de vivir", "no vale la pena (seguir )?viv",
+    "\\b(mi|la) vida (ya )?no (vale|tiene sentido)", "sentido a (mi|la) vida",
+    "mejor si no exist", "(estarian|estaran|estaria) mejor sin mi\\b",
+    "\\bcortarme\\b", "\\bme corto (los|las|el|la) (brazo|vena|muneca|pierna|piel|mano)", "\\bme corte (los|las|el|la) (brazo|vena|muneca|pierna)",
+    "hacerme (mucho )?(dan[oi]|algo malo)", "\\bme (hago|hice) dano", "\\b(lastimarme|herirme|me lastimo)\\b"
+  ]
+}

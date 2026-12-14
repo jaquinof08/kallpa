@@ -34,11 +34,22 @@ Orden: **GitHub → Groq → Neon → Render**. Unos 30 minutos la primera vez.
 3. Te pedirá los secretos:
    - `GROQ_API_KEY`: la clave de Groq.
    - `DATABASE_URL`: la cadena de Neon.
-   - `KALLPA_DEMO_PASSWORD`: una contraseña de 12 caracteres o más para las cuentas demo.
+   - `KALLPA_DEMO_PASSWORD`: una contraseña de 12 caracteres o más. Es la primera clave de `admin1`, que creará la suya al entrar.
 4. Crea el servicio. La primera construcción instala, entrena y evalúa (unos minutos).
 5. Abre `https://kallpa-xxxx.onrender.com`. Desde ahora, **cada vez que se une algo a `main` y la CI pasa, Render se actualiza solo** (`autoDeployTrigger: checksPass`).
 
 > El plan gratuito de Render se duerme tras 15 minutos sin visitas; la siguiente visita tarda alrededor de un minuto en despertar. **El día de la demo, abre el link 2 o 3 minutos antes.**
+
+## Cuentas de demostración
+| Usuario | Clave |
+|---|---|
+| `alumno1`, `alumno2`, `alumno3` | `alumnodemo2026` |
+| `consejero1` | `consejerodemo2026` |
+| `docente1` | `docentedemo2026` |
+
+Son fáciles a propósito y solo muestran datos simulados. Nadie puede cambiarlas desde la página, y vuelven a estos
+valores en cada arranque. `admin1` no tiene clave fácil porque puede crear cuentas. **Antes de usar datos reales, pon
+`KALLPA_CLAVES_DEMO=0` en Render y cambia o elimina estas cuentas.**
 
 ## 5. Colab y Ollama (opcional, para comparar modelos)
 Para el informe ("modelo grande vs. pequeño"):
@@ -52,6 +63,7 @@ Para el informe ("modelo grande vs. pequeño"):
 |---|---|
 | "Host no permitido" | Agrega tu dominio en `KALLPA_ALLOWED_HOSTS` (Render lo detecta solo) |
 | El tutor responde "vía offline" | Falta `GROQ_API_KEY` o se alcanzó el límite diario: revisa con `python -m kallpa.cli check` |
+| `admin1` pide crear una contraseña | Es a propósito: el administrador no puede usar la que comparten las cuentas demo. Entra con la demo una vez y crea la tuya |
 | No puedo iniciar sesión | `KALLPA_DEMO_PASSWORD` no estaba definida al primer arranque: crea usuarios con `python -m kallpa.cli create-user` |
 | CI en rojo por `pip-audit` | Apareció una vulnerabilidad nueva: actualiza el lock siguiendo docs/SEGURIDAD_DEPENDENCIAS.md |
 

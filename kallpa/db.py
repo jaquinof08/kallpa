@@ -91,7 +91,7 @@ class WellbeingReferral(Base):
     __tablename__ = "derivaciones_bienestar"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     estudiante_id: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    nivel: Mapped[str] = mapped_column(String(20))  # crisis | solicitada | retencion
+    nivel: Mapped[str] = mapped_column(String(20))  # crisis | solicitada | ayuda | retencion
     motivo: Mapped[str | None] = mapped_column(String(120), nullable=True)
     estado: Mapped[str] = mapped_column(String(20), default="abierta")
     atendido_por: Mapped[str | None] = mapped_column(String(40), nullable=True)

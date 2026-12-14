@@ -47,6 +47,7 @@ class Settings:
     database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "sqlite:///kallpa.db"))
     pseudo_key: str = field(default_factory=lambda: os.getenv("KALLPA_PSEUDO_KEY", ""))
     demo_password: str = field(default_factory=lambda: os.getenv("KALLPA_DEMO_PASSWORD", ""))
+    claves_demo: bool = field(default_factory=lambda: os.getenv("KALLPA_CLAVES_DEMO", "1") != "0")
     allowed_hosts: list[str] = field(
         default_factory=lambda: _csv("KALLPA_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
         + _csv("RENDER_EXTERNAL_HOSTNAME", "")  # Render define esta variable con el dominio del servicio

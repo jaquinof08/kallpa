@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import case, func, select
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kallpa import db, llm
@@ -43,6 +44,8 @@ STATIC = Path(__file__).parent / "static"
 COOKIE = "kallpa_sesion"
 SESSION_HOURS = 8
 MAX_BODY = 64 * 1024
+# Solo estas rutas aceptan más, y solo a un docente o administrador con sesión abierta.
+MAX_BODY_MATERIAL = {"/api/docente/materiales": 1024 * 1024, "/api/docente/materiales/pdf": 14 * 1024 * 1024 + 64 * 1024}
 LOGIN_RATE = int(os.getenv("KALLPA_LOGIN_RATE", "8"))  # intentos de login por minuto por IP
 # Peticiones por minuto por IP. Un laboratorio entero puede salir por una sola IP (NAT de la universidad),
 # así que el tope es holgado; los límites finos van por usuario (chat, defensa) y por cuenta (bloqueo).
@@ -58,6 +61,9 @@ async def lifespan(_app: FastAPI):
         log.warning("Modelos no encontrados: entrenando ahora (en producción se entrena al desplegar).")
         pipeline.train()
     log.info("datos: %s", pipeline.seed_database())
+    pipeline.restore_demo_passwords()
+    if pipeline.secure_admin():
+        log.warning("admin1 usaba la contraseña demo: deberá crear la suya al entrar.")
     courses.ensure_default_course()
     assistant()
     yield
@@ -96,16 +102,64 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "desconocido"
 
 
+def _max_body(request: Request) -> int:
+    big = MAX_BODY_MATERIAL.get(request.url.path)
+    if big is None or request.method != "POST":
+        return MAX_BODY
+    try:
+        user = current_user(request)
+    except HTTPException:
+        return MAX_BODY
+    return big if user.role in {"docente", "admin"} and not user.debe_cambiar else MAX_BODY
+
+
+class BodyLimit:
+    """Corta los envíos demasiado grandes, también los que llegan por partes sin decir cuánto pesan."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] in {"GET", "HEAD", "OPTIONS"}:
+            return await self.app(scope, receive, send)
+        request = Request(scope)
+        too_big = JSONResponse({"detail": "Lo que enviaste es demasiado grande."}, status_code=413,
+                               headers=SECURITY_HEADERS)
+        length = request.headers.get("content-length", "")
+        if length.isdigit() and "transfer-encoding" not in request.headers:
+            # El servidor web garantiza que el cuerpo mide lo que dice esta cabecera.
+            if int(length) > MAX_BODY and int(length) > await run_in_threadpool(_max_body, request):
+                return await too_big(scope, receive, send)
+            return await self.app(scope, receive, send)
+        limit, chunks, size, more = await run_in_threadpool(_max_body, request), [], 0, True
+        while more:
+            msg = await receive()
+            if msg["type"] != "http.request":  # el navegador cortó la conexión
+                return None
+            size += len(msg.get("body", b""))
+            if size > limit:
+                return await too_big(scope, receive, send)
+            chunks.append(msg.get("body", b""))
+            more = msg.get("more_body", False)
+        body, sent = b"".join(chunks), False
+
+        async def replay():
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        return await self.app(scope, replay, send)
+
+
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
     # 0) Solo dominios permitidos (evita ataques de cabecera Host). /health queda libre para Render.
     host = request.headers.get("host", "").split(":")[0].lower()
     if request.url.path != "/health" and host not in settings.allowed_hosts:
         return JSONResponse({"detail": "Host no permitido."}, status_code=400)
-    # 1) Tamaño máximo del cuerpo
-    length = request.headers.get("content-length")
-    if length and length.isdigit() and int(length) > MAX_BODY:
-        return JSONResponse({"detail": "Solicitud demasiado grande."}, status_code=413)
+    # 1) El tamaño máximo del cuerpo lo revisa BodyLimit, antes de llegar aquí.
     # 2) Protección CSRF: toda escritura debe venir de nuestra página (cabecera propia + mismo origen)
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
         if request.headers.get("x-kallpa") != "1":
@@ -129,6 +183,9 @@ async def security_middleware(request: Request, call_next):
     if settings.is_prod:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
+
+
+app.add_middleware(BodyLimit)  # se agrega al final para que sea el primero en actuar
 
 
 @app.exception_handler(RequestValidationError)
@@ -235,6 +292,9 @@ class ClaveIn(BaseModel):
 
 @app.post("/api/cambiar-clave")
 def change_password(data: ClaveIn, user: CurrentUser = Depends(current_user)):
+    from kallpa.pipeline import is_demo_account
+    if is_demo_account(user.username):  # si no, cualquiera podría dejar afuera a los demás
+        raise HTTPException(403, "La clave de las cuentas de demostración no se puede cambiar.")
     if data.nueva == data.actual:
         raise HTTPException(422, "La contraseña nueva debe ser distinta de la temporal.")
     if user.username.lower() in data.nueva.lower():
@@ -295,6 +355,18 @@ def _student(estudiante_id: str | None):
         return s.get(db.Student, estudiante_id)
 
 
+def _refer(s, estudiante_id: str | None, nivel: str, motivo: str) -> None:
+    """Deja un pedido de contacto. Si el alumno ya tiene uno igual sin atender, se renueva en vez de repetirlo:
+    así nadie llena la lista ni tapa los pedidos de los demás."""
+    r = s.scalar(select(db.WellbeingReferral).where(
+        db.WellbeingReferral.estudiante_id == estudiante_id, db.WellbeingReferral.nivel == nivel,
+        db.WellbeingReferral.estado == "abierta").limit(1)) if estudiante_id else None
+    if r is None:
+        s.add(db.WellbeingReferral(estudiante_id=estudiante_id, nivel=nivel, motivo=motivo[:120]))
+    else:
+        r.motivo, r.creado = motivo[:120], datetime.now(UTC)
+
+
 class ChatIn(BaseModel):
     mensaje: str = Field(min_length=1, max_length=2000)
     codigo: str = Field(default="", max_length=4000)
@@ -316,8 +388,7 @@ def chat(data: ChatIn, request: Request, user: CurrentUser = Depends(require("al
     with db.session() as s:
         referral = out.get("crear_derivacion")
         if referral:  # solo con consentimiento del alumno, o en crisis (y el mensaje lo dice)
-            s.add(db.WellbeingReferral(estudiante_id=user.estudiante_id, nivel=referral["nivel"],
-                                       motivo=referral.get("motivo", "")[:120]))
+            _refer(s, user.estudiante_id, referral["nivel"], referral.get("motivo", ""))
             db.audit(s, "sistema", "derivacion_bienestar", user.estudiante_id, {"nivel": referral["nivel"]})
         if out.get("agente") == "tutor" and out.get("tema") not in {None, "fuera_de_tema", "bienestar"}:
             s.add(db.TutorEvent(tema=str(out["tema"])[:80], nivel=int(out.get("nivel", 1)),
@@ -381,8 +452,9 @@ def student_checkin(data: CheckinIn, user: CurrentUser = Depends(require("alumno
             raise HTTPException(404, "No hay nada pendiente.")
         caso.checkin, caso.actualizado = data.respuesta, datetime.now(UTC)
         if data.respuesta == "hablar":  # pidió explícitamente hablar con una persona
-            s.add(db.WellbeingReferral(estudiante_id=user.estudiante_id, nivel="solicitada",
-                                       motivo="Pidió hablar con alguien en el check-in"))
+            _refer(s, user.estudiante_id, "solicitada", "Pidió hablar con alguien en el check-in")
+        elif data.respuesta == "ayuda":  # sin esto, un caso ya aprobado no volvería a verse
+            _refer(s, user.estudiante_id, "ayuda", "Pidió ayuda en el check-in")
         db.audit(s, user.username, "checkin", user.estudiante_id, {"respuesta": data.respuesta})
         s.commit()
     msg = {"bien": "¡Qué bueno! Si algo cambia, aquí estamos.",
@@ -428,8 +500,7 @@ def tutor_chat(data: TutorIn, user: CurrentUser = Depends(require("alumno"))):
     with db.session() as s:
         referral = out.get("crear_derivacion")
         if referral:  # crisis detectada también en el tutor
-            s.add(db.WellbeingReferral(estudiante_id=user.estudiante_id, nivel=referral["nivel"],
-                                       motivo=referral.get("motivo", "")[:120]))
+            _refer(s, user.estudiante_id, referral["nivel"], referral.get("motivo", ""))
             db.audit(s, "sistema", "derivacion_bienestar", user.estudiante_id, {"nivel": referral["nivel"]})
         if out.get("tema") not in {None, "fuera_de_tema", "bienestar"}:
             s.add(db.TutorEvent(tema=str(out["tema"])[:80], nivel=int(out.get("nivel", 1)), curso_id=data.curso_id,
@@ -696,7 +767,7 @@ def approve_reminders(user: CurrentUser = Depends(require("consejero", "admin"))
         return {"aprobados": n, "resumen": _summary(s)}
 
 
-NIVEL_TEXTO = {"crisis": "URGENTE · crisis", "solicitada": "Pidió que lo contacten", "retencion": "Piensa dejar la carrera",
+NIVEL_TEXTO = {"crisis": "URGENTE · crisis", "solicitada": "Pidió que lo contacten", "ayuda": "Pidió ayuda", "retencion": "Piensa dejar la carrera",
                "malestar": "Malestar (registro anterior)"}
 
 
@@ -705,7 +776,7 @@ def referrals(user: CurrentUser = Depends(require("consejero", "admin"))):
     urgent = case((db.WellbeingReferral.nivel == "crisis", 0), else_=1)
     with db.session() as s:
         rows = s.scalars(select(db.WellbeingReferral).where(db.WellbeingReferral.estado == "abierta")
-                         .order_by(urgent, db.WellbeingReferral.creado.desc()).limit(50)).all()
+                         .order_by(urgent, db.WellbeingReferral.creado.desc()).limit(500)).all()
         return [{"id": r.id, "estudiante_id": r.estudiante_id, "nivel": r.nivel,
                  "nivel_texto": NIVEL_TEXTO.get(r.nivel, r.nivel), "motivo": r.motivo, "estado": r.estado,
                  "creado": db.as_utc(r.creado).isoformat()} for r in rows]

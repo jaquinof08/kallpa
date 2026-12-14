@@ -21,7 +21,7 @@
 | Abuso / costo de la IA | Límite general por IP y de 20 mensajes por minuto en el chat; cuerpo máximo de 64 KB |
 | Acceso indebido | Roles (alumno, consejero, docente, admin) revisados en cada ruta; el docente solo ve datos agregados |
 | Manipulación del modelo (*prompt injection*) | Detección de intentos; el material se marca como "datos, no órdenes"; **el filtro de código corre en Python sobre la respuesta**, aunque el modelo desobedezca |
-| Fuga de datos personales a la IA externa | Se enmascaran correos, DNI y celulares antes de enviar texto a Groq |
+| Fuga de datos personales a la IA externa | Se enmascaran correos, DNI, celulares, códigos de alumno y el nombre cuando el alumno se presenta, antes de enviar texto a Groq. Un nombre escrito en otro lugar no se puede reconocer: la página lo advierte |
 | Archivos de modelo manipulados (pickle) | Solo se cargan modelos generados por el propio proyecto y verificados con SHA-256 |
 | Crisis emocional | Protocolo con texto fijo (nunca generado por la IA), Línea 113 opción 5 y derivación prioritaria a una persona |
 | Trazabilidad | Auditoría de inicios de sesión, decisiones del consejero, check-ins y derivaciones |

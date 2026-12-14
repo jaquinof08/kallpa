@@ -109,6 +109,7 @@ jobs:
           echo "::add-mask::$PASS"
           echo "KALLPA_DEMO_PASSWORD=$PASS" >> "$GITHUB_ENV"
           echo "KALLPA_E2E_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "KALLPA_CLAVES_DEMO=0" >> "$GITHUB_ENV"
           echo "KALLPA_PSEUDO_KEY=$(python -c 'import secrets; print(secrets.token_hex(32))')" >> "$GITHUB_ENV"
 
       - name: Entrenar, sembrar y servir

@@ -14,7 +14,7 @@
     let r;
     try {
       const res = await fetch("/api/admin/reporte", { credentials: "same-origin", headers: { "X-KALLPA": "1" } });
-      if (res.status === 401) return fail("Tu sesión no está activa. Ingresa como administrador en KALLPA y vuelve a abrir el reporte.");
+      if (res.status === 401) return fail("Tu sesión no está activa. Ingresa como administrador y vuelve a abrir el reporte.");
       if (res.status === 403) return fail("Solo la cuenta de administración puede ver este reporte.");
       if (!res.ok) return fail("No se pudo cargar el reporte. Inténtalo de nuevo en un momento.");
       r = await res.json();

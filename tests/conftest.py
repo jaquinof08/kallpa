@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.update({
     "LLM_PROVIDER": "offline", "LLM_FALLBACKS": "offline", "KALLPA_ENV": "dev",
     "KALLPA_DEMO_PASSWORD": "Prueba-Segura-2026", "GROQ_API_KEY": "", "KALLPA_LOGIN_RATE": "1000",
+    "KALLPA_CLAVES_DEMO": "0",
 })
 
 
