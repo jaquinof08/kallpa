@@ -48,6 +48,6 @@ export function Privacidad() {
     <div className="sirve"><section><h2>Sirve para</h2><ul>{SI.map((t) => <li key={t}><Check size={20} />{t}</li>)}</ul></section><section><h2>No sirve para</h2><ul>{NO.map((t) => <li key={t}><X size={20} />{t}</li>)}</ul></section></div>
     <dl className="cuida">{CUIDA.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
     <section className="tarjeta"><h2>Lo que todavía no sabe hacer bien</h2><ul className="limites">{LIMITES.map((t) => <li key={t}>{t}</li>)}</ul></section>
-    <p className="nota-prueba">Esta página es una maqueta: no pide ni envía datos tuyos. Lo que escribes se queda en tu navegador. Normas: <a className="enlace" href="https://www.gob.pe/institucion/pcm/normas-legales/7133522-115-2025-pcm" target="_blank" rel="noreferrer">Decreto Supremo 115-2025-PCM</a>, reglamento de la Ley 31814, y Ley 29733 de protección de datos.</p>
+    <p className="nota-prueba">Es un proyecto académico con alumnos simulados. No escribas datos personales reales. Normas: <a className="enlace" href="https://www.gob.pe/institucion/pcm/normas-legales/7133522-115-2025-pcm" target="_blank" rel="noreferrer">Decreto Supremo 115-2025-PCM</a>, reglamento de la Ley 31814, y Ley 29733 de protección de datos.</p>
   </div>;
 }

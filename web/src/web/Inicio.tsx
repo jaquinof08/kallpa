@@ -69,8 +69,8 @@ export function Inicio() {
     <section className="portada"><div className="ancho">
       <div><h1>Encuentra tu fuerza para terminar la carrera</h1>
         <p>Este sistema nota a tiempo cuando un alumno necesita ayuda, le propone un apoyo y lo acompaña a programar.</p>
-        <a className="boton" href="#/tutor">Probar el tutor<ArrowRight size={20} /></a>
-        <small>No necesitas cuenta para probarlo.</small></div>
+        <a className="boton" href="#/ingresar">Ingresar<ArrowRight size={20} /></a>
+        <small>Hay cuentas de demostración para alumno, consejero y docente.</small></div>
       <Mapa />
     </div></section>
     <Roles />
@@ -96,6 +96,6 @@ export function Inicio() {
     <Cambios />
     <Aparece className="dudas ancho"><h2>Preguntas frecuentes</h2><div>{DUDAS.map(([p, r]) => <details key={p} name="dudas"><summary>{p}</summary><p>{r}</p></details>)}</div></Aparece>
     <aside className="ancho"><div className="franja linea113"><p><b>¿Necesitas hablar con alguien?</b> La Línea 113 es gratis y atiende las 24 horas. Marca la opción 5.</p><a className="boton claro" href="tel:113">Llamar al 113</a></div></aside>
-    <section className="cierre"><div className="ancho"><h2>Empieza por el ejercicio que no te sale</h2><p>Trae tu código aunque esté incompleto.</p><a className="boton blanco" href="#/tutor">Probar el tutor<ArrowRight size={20} /></a></div></section>
+    <section className="cierre"><div className="ancho"><h2>Empieza por el ejercicio que no te sale</h2><p>Trae tu código aunque esté incompleto.</p><a className="boton blanco" href="#/tutor">Abrir el tutor<ArrowRight size={20} /></a></div></section>
   </>;
 }

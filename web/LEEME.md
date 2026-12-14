@@ -1,9 +1,11 @@
-# Web nueva (página de inicio)
+# La web
 
-React, Vite y TypeScript. Ingresar y Cuentas usan la API real; las demás pantallas muestran datos de muestra.
+React, Vite y TypeScript. Es la única interfaz del proyecto.
 
-- `/` muestra esta web.
-- `/sistema` muestra el sistema que sí funciona (cuentas, tutor con IA y base de datos), en `kallpa/web/static/index.html`.
+- La portada, las historias, la evidencia y la página de datos son públicas.
+- Las demás pantallas piden ingresar y usan la API real (`kallpa/web/app.py`). Cada rol ve las suyas: la lista está en `src/web/Web.tsx`.
+- `src/web/sesion.ts` guarda quién entró. Al salir se borra todo lo que la pestaña recordaba.
+- Para probarla en tu computadora, deja corriendo `python -m kallpa.cli serve` y en otra ventana `npm run dev`.
 
 ## Cambiarla
 

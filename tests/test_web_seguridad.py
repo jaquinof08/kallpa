@@ -117,9 +117,12 @@ def test_evaluacion_pendiente_no_rompe_la_pagina(client, tmp_path, monkeypatch):
     assert r.status_code == 200 and r.json()["disponible"] is False
 
 
-def test_web_nueva_y_sistema(client):
+def test_una_sola_web(client):
     import re
     inicio = client.get("/").text
     archivos = re.findall(r'(?:src|href)="(/static/nueva/[^"]+)"', inicio)
     assert archivos and all(client.get(a).status_code == 200 for a in archivos)
-    assert 'id="app"' in client.get("/sistema").text
+    # Las direcciones de la interfaz anterior llevan a la misma web.
+    for vieja, nueva in [("/sistema", "/#/ingresar"), ("/reporte", "/#/reportes")]:
+        r = client.get(vieja, follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"] == nueva

@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import case, func, select
@@ -367,6 +367,18 @@ def _refer(s, estudiante_id: str | None, nivel: str, motivo: str) -> None:
         r.motivo, r.creado = motivo[:120], datetime.now(UTC)
 
 
+SEMANA_DATOS = 8  # los datos de los alumnos son una foto de esta semana del ciclo (ver data/synth.py)
+MEDIDAS = {"asistencia": "Asistencia", "entregas_pct": "Entregas"}
+PEDIBLES = {"mentoria": "Pide una mentoría", "microayuda": "Pide una microayuda",
+            "orientacion": "Pide orientación psicológica", "socioeconomica": "Pide la Beca Socioeconómica"}
+
+
+def _pedidos(estudiante_id: str):
+    return select(db.WellbeingReferral).where(db.WellbeingReferral.estudiante_id == estudiante_id,
+                                              db.WellbeingReferral.nivel == "apoyo",
+                                              db.WellbeingReferral.estado == "abierta")
+
+
 class ChatIn(BaseModel):
     mensaje: str = Field(min_length=1, max_length=2000)
     codigo: str = Field(default="", max_length=4000)
@@ -414,6 +426,8 @@ def student_summary(user: CurrentUser = Depends(require("alumno"))):
     avance = Assistant.avance(pd.Series(st.datos))
     with db.session() as s:
         caso = s.scalar(select(db.Case).where(db.Case.estudiante_id == st.estudiante_id))
+        motivos = set(s.scalars(_pedidos(st.estudiante_id).with_only_columns(db.WellbeingReferral.motivo)).all())
+    pedidos = [k for k, texto in PEDIBLES.items() if texto in motivos]
     d = st.datos
     apoyo = None
     if caso is not None and caso.estado == "aprobado" and caso.apoyo in CATALOG:
@@ -426,7 +440,38 @@ def student_summary(user: CurrentUser = Depends(require("alumno"))):
         "checkin_respuesta": caso.checkin if caso and caso.checkin in {"bien", "ayuda", "hablar"} else None,
         "apoyo_aprobado": apoyo,
         "bienvenida": d["ciclo_actual"] <= 2,
+        "semana": SEMANA_DATOS,
+        "primer_ciclo": bool(d.get("sin_historial")),
+        "medidas": [{"nombre": n, "costumbre": round(d[f"base_{k}"]), "ahora": round(d[k])}
+                    for k, n in MEDIDAS.items() if d.get(k) is not None and d.get(f"base_{k}") is not None],
+        "apoyos_pedidos": pedidos,
     }
+
+
+class ApoyoPedidoIn(BaseModel):
+    apoyo: Literal["mentoria", "microayuda", "orientacion", "socioeconomica"]
+    pedir: bool = True  # False = cancelar
+
+
+@app.post("/api/alumno/apoyos")
+def request_support(data: ApoyoPedidoIn, user: CurrentUser = Depends(require("alumno"))):
+    """El alumno pide un apoyo por su cuenta: le llega al consejero, que es quien responde."""
+    if not user.estudiante_id:
+        raise HTTPException(404, "No hay datos de alumno vinculados a esta cuenta.")
+    if not limiter.allow(f"apoyo:{user.id}", 20, 60):
+        raise HTTPException(429, "Vas muy rápido. Espera un momento.")
+    with db.session() as s:
+        r = s.scalar(_pedidos(user.estudiante_id).where(db.WellbeingReferral.motivo == PEDIBLES[data.apoyo]).limit(1))
+        if data.pedir and r is None:
+            s.add(db.WellbeingReferral(estudiante_id=user.estudiante_id, nivel="apoyo", motivo=PEDIBLES[data.apoyo]))
+        elif not data.pedir and r is not None:
+            r.estado = "cancelada"
+        else:
+            return {"ok": True}
+        db.audit(s, user.username, "apoyo_pedido" if data.pedir else "apoyo_cancelado", user.estudiante_id,
+                 {"apoyo": data.apoyo})
+        s.commit()
+    return {"ok": True}
 
 
 @app.get("/api/alumno/becas")
@@ -515,6 +560,18 @@ def tutor_chat(data: TutorIn, user: CurrentUser = Depends(require("alumno"))):
     if referral:
         result["aviso_a"] = "tu consejero" if referral.get("nivel") == "retencion" else "Bienestar Universitario"
     return result
+
+
+class TutorNuevoIn(BaseModel):
+    curso_id: CursoId
+
+
+@app.post("/api/tutor/nuevo")
+def tutor_restart(data: TutorNuevoIn, user: CurrentUser = Depends(require("alumno"))):
+    """Empieza otro ejercicio: el tutor olvida el anterior y vuelve al primer paso."""
+    with _chat_lock:
+        _tutor_sessions.pop(f"{user.token_hash}:{data.curso_id}", None)
+    return {"ok": True}
 
 
 class DefenseStart(BaseModel):
@@ -685,7 +742,12 @@ APOYOS_FILTRO = Literal["todos", "microayuda", "mentoria", "bienvenida", "record
 
 def _case_dict(c, st) -> dict:
     d = st.datos
+    # La caída más grande frente a su costumbre, para mostrarla como barras.
+    caidas = [(d[f"base_{k}"] - d[k], n, d[f"base_{k}"], d[k]) for k, n in MEDIDAS.items()
+              if d.get(k) is not None and d.get(f"base_{k}") is not None]
+    baja = max(caidas, default=(0, "", 0, 0))
     return {
+        "medida": {"nombre": baja[1], "costumbre": round(baja[2]), "ahora": round(baja[3])} if baja[0] >= 5 else None,
         "id": c.id, "estudiante_id": st.estudiante_id, "carrera": d["carrera"], "ciclo": d["ciclo_actual"],
         "riesgo": round(st.riesgo, 3), "alerta": st.alerta, "motivos": st.motivos, "aclaraciones": st.aclaraciones,
         "apoyo": c.apoyo, "apoyo_nombre": CATALOG[c.apoyo].nombre if c.apoyo in CATALOG else "Sin apoyo del catálogo",
@@ -767,7 +829,8 @@ def approve_reminders(user: CurrentUser = Depends(require("consejero", "admin"))
         return {"aprobados": n, "resumen": _summary(s)}
 
 
-NIVEL_TEXTO = {"crisis": "URGENTE · crisis", "solicitada": "Pidió que lo contacten", "ayuda": "Pidió ayuda", "retencion": "Piensa dejar la carrera",
+NIVEL_TEXTO = {"crisis": "URGENTE · crisis", "solicitada": "Pidió que lo contacten", "ayuda": "Pidió ayuda",
+               "apoyo": "Pide un apoyo", "retencion": "Piensa dejar la carrera",
                "malestar": "Malestar (registro anterior)"}
 
 
@@ -987,19 +1050,18 @@ def favicon():
     return FileResponse(STATIC / "favicon.svg", media_type="image/svg+xml")
 
 
-@app.get("/reporte", include_in_schema=False)
-def report_page():
-    """Reporte imprimible (Guardar como PDF). Los datos los pide la página a /api/admin/reporte con la sesión."""
-    return FileResponse(STATIC / "reporte.html")
-
-
 @app.api_route("/", methods=["GET", "HEAD"])
 def index():
-    """Web nueva (código en web/, compilada en static/nueva)."""
+    """La web (código en web/, compilada en static/nueva)."""
     return FileResponse(STATIC / "nueva" / "index.html")
 
 
-@app.api_route("/sistema", methods=["GET", "HEAD"])
+@app.api_route("/sistema", methods=["GET", "HEAD"], include_in_schema=False)
 def system_page():
-    """Sistema con cuentas, tutor y base de datos."""
-    return FileResponse(STATIC / "index.html")
+    """Dirección de la interfaz anterior: hoy todo vive en la misma web."""
+    return RedirectResponse("/#/ingresar", status_code=307)
+
+
+@app.get("/reporte", include_in_schema=False)
+def report_page():
+    return RedirectResponse("/#/reportes", status_code=307)

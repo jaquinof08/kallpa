@@ -88,4 +88,4 @@ kallpa/
 
 ## Web
 
-La página de inicio (`/`) es la web nueva, una maqueta con datos de muestra: su código está en [web/](web/LEEME.md). El sistema con cuentas, tutor y base de datos está en `/sistema`.
+Hay una sola web (`/`), con portada pública y una pantalla para cada rol conectada a la base de datos. Su código está en [web/](web/LEEME.md). Las direcciones antiguas `/sistema` y `/reporte` llevan a ella.
