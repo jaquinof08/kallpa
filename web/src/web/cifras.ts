@@ -9,7 +9,7 @@ export type Evaluacion = {
   tutor_real?: { disponible: boolean; programas: number; linea_correcta_tutor: number; solucion_filtrada: number; proveedor: string } | null;
 };
 const NOMBRES: Record<string, string> = {
-  "KALLPA": "Este sistema", "EduAgent original": "EduAgent original", "Regla de deuda": "Avisar por deuda", "Regla de deuda (tipo EduAgent)": "Avisar por deuda", "Modelo solo con pagos": "Solo sus pagos",
+  "KALLPA": "Este sistema", "EduAgent original": "Reglas fijas", "Regla de deuda": "Avisar por deuda", "Regla de deuda (tipo EduAgent)": "Avisar por deuda", "Modelo solo con pagos": "Solo sus pagos",
   "KALLPA temprano (1.er semestre)": "Este sistema, al primer semestre", "KALLPA (rendimiento + cambio personal)": "Este sistema, con los dos semestres",
   "Umbral fijo (pocos clics frente al curso)": "Pocos clics frente al curso", "Línea base personal (regla simple)": "Solo su cambio personal", "Modelo solo con actividad absoluta": "Solo su actividad total", "KALLPA (absoluta + cambio personal)": "Este sistema, que une las dos",
 };

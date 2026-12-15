@@ -77,7 +77,7 @@ export function Inicio() {
     <Galeria />
     <Aparece className="costumbre ancho">
       <div><h2>Te compara contigo, no con los demás</h2><p>Faltar dos días no significa lo mismo para todos. El sistema mira cuál es tu costumbre y avisa cuando algo cambia en ti.</p>
-        <div className="dato"><b>6.9 %</b><p>de falsas alarmas entre quienes pagan a fin de ciclo. EduAgent, el sistema anterior del curso, daba 34.1&nbsp;%.<small>Datos simulados, 1448 alumnos</small></p></div></div>
+        <div className="dato"><b>6.9 %</b><p>de falsas alarmas entre quienes pagan a fin de ciclo. Un sistema de reglas fijas daba 34.1&nbsp;%.<small>Datos simulados, 1448 alumnos</small></p></div></div>
       <div className="tarjeta"><h3>Asistencia de un alumno de muestra</h3><Barra nombre="Su costumbre" texto="91 %" valor={91} /><Barra nombre="Esta semana" texto="64 %" valor={64} hoy /><p>Bajó 27 puntos frente a lo que él mismo suele hacer. Por eso se le pregunta cómo va.</p></div>
     </Aparece>
     <Frase />

@@ -13,7 +13,7 @@ const ROLES: Record<Rol, { pregunta: string; texto: string; boton: string; ir: s
   docente: { pregunta: "¿En qué se traba mi grupo?", texto: "Subes tu sílabo y el tutor responde con él. Ves los temas que más cuestan, nunca las conversaciones.", boton: "Entrar como docente", ir: "#/curso",
     muestra: <><h4>De qué preguntan</h4><Barra nombre="Bucles" texto="31 %" valor={100} hoy /><Barra nombre="Listas" texto="24 %" valor={77} /><Barra nombre="Funciones" texto="17 %" valor={55} /></> },
   admin: { pregunta: "¿Funciona y se puede demostrar?", texto: "Los resultados medidos, los reportes para descargar, las cuentas y el registro de cada decisión.", boton: "Entrar como administrador", ir: "#/resultados",
-    muestra: <><h4>Falsas alarmas a quien paga a fin de ciclo</h4><Barra nombre="Este sistema" texto="6.9 %" valor={6.9} /><Barra nombre="EduAgent original" texto="34.1 %" valor={34.1} tenue /></> },
+    muestra: <><h4>Falsas alarmas a quien paga a fin de ciclo</h4><Barra nombre="Este sistema" texto="6.9 %" valor={6.9} /><Barra nombre="Reglas fijas" texto="34.1 %" valor={34.1} tenue /></> },
 };
 
 export function Roles() {
